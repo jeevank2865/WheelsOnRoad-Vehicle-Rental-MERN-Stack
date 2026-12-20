@@ -22,6 +22,34 @@ function ridingStyle(v){
   if(/sport/i.test(kind)||/Ninja|S1000RR|RS660|GSX-R|1190 RC8|996R|RVF750|Supersport/.test(v.title))return 'Sports';
   return 'Commuter';
 }
+function CarArt({type}){
+  const orange='#ff8244';
+  const compact=type==='Everyday';
+  const sports=type==='Sports';
+  const rear=compact?36:29, front=compact?103:113;
+  return <svg aria-hidden="true" viewBox="0 0 144 78" width="108" height="60" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round">
+    {compact?<g>
+      <path d="M13 53L15 32L23 16H68Q77 16 82 21L96 34L119 39Q126 41 126 54L118 55H24Z"/>
+      <path d="M21 33L28 21H49V33ZM55 21H69Q74 21 78 25L87 33H55ZM52 34V50M83 34L86 49M60 38H67M34 38H40M16 37H22M113 43L122 45"/>
+      <path stroke={orange} d="M57 48H79M16 30L21 21"/>
+    </g>:sports?<g>
+      <path d="M5 56L8 38L41 31Q54 21 71 21Q84 21 100 34Q119 35 134 44L139 54L137 57H6ZM10 38L6 30H26L29 34"/>
+      <path d="M47 33Q61 23 73 26L90 34ZM63 27L59 33M94 37L86 51L55 53L69 41L47 40L51 50M121 40L131 46H123L116 41M9 43H18"/>
+      <path stroke={orange} d="M49 55L87 54L93 49M9 39H23M51 43L59 44L54 47"/>
+    </g>:<g>
+      <path d="M6 54L8 35L26 32L45 20Q51 16 65 16H76Q84 16 102 32L130 36L138 43V54L131 55H14Z"/>
+      <path d="M34 32L50 22L61 21V32ZM67 21H76Q82 21 93 32H67ZM11 37L119 36M64 36V51M94 37L92 51M70 40H77M47 40H54M120 40H132M132 46V51M8 40H16"/>
+      <path stroke={orange} d="M47 50H90M124 33H129M9 36L20 35"/>
+    </g>}
+    {[rear,front].map(x=><g key={x} transform={'translate('+x+' 54)'}>
+      <circle r="14" fill="var(--bike-bg)" stroke="var(--bike-bg)"/>
+      <circle r="11.5" strokeWidth="3"/><circle r="7" strokeWidth="1.6"/>
+      <path strokeWidth="1.4" d="M0-7V7M-6-3.5L6 3.5M6-3.5L-6 3.5"/>
+      <circle r="1.5" fill={orange} stroke="none"/>
+    </g>)}
+  </svg>;
+}
+
 function BikeArt({type}){
   const hot='#ff8244';
   const cruiser=type==='Cruiser';
@@ -161,19 +189,26 @@ export function FleetPage({onPageChange,onViewVehicle}){
     if(next.length<=3)compare(next);
     if(!next.length)modal.current.close();
   };
+  const bikesOnly=f.type==='Superbike';
+  const carsOnly=f.type==='Car';
+  const hasPanel=bikesOnly||carsOnly;
+  const tileNames=carsOnly?groups.slice(3):stylesForBikes;
+  const activeTile=carsOnly?f.group:f.style;
+  const selectTile=value=>update(carsOnly?{group:value}:{style:value});
+  const categoryOf=v=>carsOnly?v.category:ridingStyle(v);
   const filtered=vehicles.filter(v=>{
     if(f.type!=='All'&&v.vehicleType!==f.type)return false;
-    if(f.group&&v.category!==f.group)return false;
+    if(!carsOnly&&f.group&&v.category!==f.group)return false;
     if(f.saved&&!saved.includes(v._id))return false;
     if(f.available&&quotes&&(price(v)==null||lockedVehicles[v._id]))return false;
     if(f.max&&quotes&&(price(v)==null||price(v)>Number(f.max)))return false;
     const hay=[v.title,v.brand,v.category,v.vehicleType==='Superbike'?ridingStyle(v):'',v.engineCC,v.transmission,v.fuelType].join(' ').toLowerCase();
     return f.query.trim().toLowerCase().split(/\s+/).every(s=>hay.includes(s));
   });
-  const bikesOnly=f.type==='Superbike';
-  const list=bikesOnly&&f.style ? filtered.filter(v=>ridingStyle(v)===f.style) : filtered;
-  const counts=bikesOnly?filtered.reduce((counts,v)=>{
-    const key=ridingStyle(v); counts[key]=(counts[key]||0)+1;return counts;
+  // Count after search, dates and budget, before selecting a category.
+  const list=hasPanel&&activeTile ? filtered.filter(v=>categoryOf(v)===activeTile) : filtered;
+  const counts=hasPanel?filtered.reduce((counts,v)=>{
+    const key=categoryOf(v); counts[key]=(counts[key]||0)+1;return counts;
   },{}):{};
   if(f.order==='Featured') list.sort((a,b)=>rank(a)-rank(b));
   if(f.order==='Lowest rental')list.sort((a,b)=>(price(a)??Infinity)-(price(b)??Infinity));
@@ -273,19 +308,19 @@ export function FleetPage({onPageChange,onViewVehicle}){
         </div>
         {(filterCount>0||f.saved||f.query||f.style)&&<div className="chips applied">{[f.style,f.group, f.max&&'Up to '+money(Number(f.max)), f.available&&'Available only', f.saved&&'Saved', f.query].filter(Boolean).map((x,i)=><small key={i}>{x}</small>)}<button onClick={reset}><X size={14}/> Clear all</button></div>}
       </section>
-      <div className={bikesOnly?'bikeLayout':''}>
-        {bikesOnly&&<aside className="stylePanel" aria-label="Bike categories">
-          <div className="line"><h3>Categories</h3>{f.style&&<button className="clearStyle" onClick={()=>update({style:''})}>Reset</button>}</div>
-          <div className="styleTiles">{stylesForBikes.map(type=>{
+      <div className={hasPanel?'bikeLayout':''}>
+        {hasPanel&&<aside className="stylePanel" aria-label={carsOnly?'Car categories':'Bike categories'}>
+          <div className="line"><h3>Categories</h3>{activeTile&&<button className="clearStyle" onClick={()=>selectTile('')}>Reset</button>}</div>
+          <div className={carsOnly?'styleTiles carTiles':'styleTiles'}>{tileNames.map(type=>{
             const number=counts[type]||0;
-            return <button key={type} aria-label={type} aria-pressed={f.style===type}
-              onClick={()=>update({style:f.style===type?'':type})}>
-              <BikeArt type={type}/><span>{type}</span>
+            return <button key={type} aria-label={type} aria-pressed={activeTile===type}
+              onClick={()=>selectTile(activeTile===type?'':type)}>
+              {carsOnly?<CarArt type={type}/>:<BikeArt type={type}/>}<span>{type}</span>
               <small>{loading?'…':number+(number===1?' ride':' rides')}</small>
             </button>;
           })}</div>
         </aside>}
-        <div className={bikesOnly?'bikeResults':''}>
+        <div className={hasPanel?'bikeResults':''}>
       {loading&&<div className="rides" aria-label="Loading fleet">{[1,2,3].map(x=><div className="placeholder" key={x}/>)}</div>}
       {!loading&&!list.length&&<div className="panel"><h2>{!vehicles.length?'Fleet unavailable':f.saved?'No saved rides match':'No rides match'}</h2><button onClick={!vehicles.length?()=>fetchVehicles():reset}>{!vehicles.length?'Retry':'Show all rides'}</button></div>}
       <div className="rides">{list.slice(0,limit).map(v=>{
@@ -476,6 +511,7 @@ const styles=`
  .wor .bikeLayout{display:block}
  .wor .stylePanel{padding:0;border:none;background:transparent;margin-bottom:20px}
  .wor .styleTiles{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+ .wor .carTiles{grid-template-columns:repeat(3,minmax(0,1fr))}
  .wor .styleTiles button{font-size:13px;padding:6px 2px}
  .wor .styleTiles svg{max-width:88px;width:90%}
 }
