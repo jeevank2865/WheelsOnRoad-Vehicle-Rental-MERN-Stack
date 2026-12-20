@@ -61,7 +61,7 @@ export const VehicleDetails = ({ vehicleId, onBack, onViewSimilar }) => {
 
   const isBike = vehicle?.vehicleType === 'Superbike';
   const accentColor = isBike ? '#00F0FF' : '#FF2E54';
-  const avgRating = vehicle?.averageRating || 4.8;
+  const avgRating = vehicle?.averageRating || 0;
   const reviewCount = vehicle?.reviewCount || (vehicle?.reviews?.length || 0);
 
   // ─── Error State ────────────────────────────────────────────────────────────
@@ -128,7 +128,7 @@ export const VehicleDetails = ({ vehicleId, onBack, onViewSimilar }) => {
                 {/* Badges Row */}
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '14px' }}>
                   <span style={{ backgroundColor: `${accentColor}15`, color: accentColor, border: `1px solid ${accentColor}44`, borderRadius: '6px', padding: '4px 12px', fontSize: '0.75rem', fontWeight: '700', letterSpacing: '0.5px' }}>
-                    {isBike ? '🏍 SUPERBIKE' : '🚗 CAR'}
+                    {isBike ? '🏍 BIKE' : '🚗 CAR'}
                   </span>
                   <span style={{ backgroundColor: 'rgba(100,116,139,0.15)', color: '#94A3B8', border: '1px solid #2D333F', borderRadius: '6px', padding: '4px 12px', fontSize: '0.75rem', fontWeight: '600' }}>
                     {vehicle.category}
@@ -167,7 +167,7 @@ export const VehicleDetails = ({ vehicleId, onBack, onViewSimilar }) => {
                         <Star key={i} size={15} fill={i <= Math.round(avgRating) ? '#E08E45' : 'transparent'} color={i <= Math.round(avgRating) ? '#E08E45' : '#64748B'} />
                       ))}
                     </div>
-                    <span style={{ color: '#E08E45', fontWeight: '700', fontSize: '0.92rem' }}>{Number(avgRating).toFixed(1)}</span>
+                    <span style={{ color: '#E08E45', fontWeight: '700', fontSize: '0.92rem' }}>{reviewCount ? Number(avgRating).toFixed(1) : 'Not rated'}</span>
                   </div>
                   <span style={{ color: '#64748B', fontSize: '0.82rem' }}>({reviewCount} Reviews)</span>
                   <span style={{ color: '#64748B', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -188,10 +188,19 @@ export const VehicleDetails = ({ vehicleId, onBack, onViewSimilar }) => {
               <VehicleSpecs vehicle={vehicle} />
 
               {/* Features */}
-              <VehicleFeatures features={vehicle.features} vehicleType={vehicle.vehicleType} />
+              {vehicle.features?.length > 0 && <VehicleFeatures features={vehicle.features} vehicleType={vehicle.vehicleType} />}
 
               {/* External Links */}
-              <ExternalLinks links={vehicle.externalLinks} />
+              {vehicle.specifications?.['Photo credit'] ? (
+                <section style={{color:'#CBD5E1',marginBottom:24,lineHeight:1.6}}>
+                  <h3>Sources and photo credits</h3>
+                  <p>Photo by {vehicle.specifications['Photo credit']} · {vehicle.specifications['Image license']}. Year and trim may vary. Rental rates and availability are for demonstration.</p>
+                  {Object.entries({specifications:'Wikipedia contributors', officialWebsite:'Photo on Wikimedia Commons', brochure:'Image license', video:'Car specifications (ODbL)'}).map(([key,label])=>{
+                    const url=vehicle.externalLinks?.[key];
+                    return url?.startsWith('https://') && <a key={key} style={{color:'#FFAB65',marginRight:16}} href={url} target="_blank" rel="noopener noreferrer">{label}</a>;
+                  })}
+                </section>
+              ) : <ExternalLinks links={vehicle.externalLinks} />}
 
               {/* Rental Info (Included, Requirements, Important) */}
               <RentalInfo includedItems={vehicle.includedItems} />
