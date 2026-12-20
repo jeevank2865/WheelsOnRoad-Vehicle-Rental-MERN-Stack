@@ -14,7 +14,7 @@ function calcRentalBreakdown(pickupDt, returnDt, weekdayRate, weekendRate) {
 
   let cur = new Date(pickupDt);
   while (cur < returnDt) {
-    const day = cur.getDay(); // 0=Sun,6=Sat
+    const day = new Date(+cur+19800000).getUTCDay(); // 0=Sun,6=Sat
     if (day === 0 || day === 6) {
       result.weekends++;
       result.weekendCharge += weekendRate;
@@ -23,16 +23,16 @@ function calcRentalBreakdown(pickupDt, returnDt, weekdayRate, weekendRate) {
       result.weekdayCharge += weekdayRate;
     }
     result.totalDays++;
-    cur.setDate(cur.getDate() + 1);
+    cur = new Date(+cur+86400000);
   }
   result.totalRental = result.weekdayCharge + result.weekendCharge;
   return result;
 }
 
 export const RentalBookingCard = ({ vehicle, user, onConfirm }) => {
-  const [pickupDate, setPickupDate] = useState('');
+  const [pickupDate, setPickupDate] = useState(() => new URLSearchParams(window.location.hash.slice(6)).get('start') || '');
   const [pickupTime, setPickupTime] = useState('10:00');
-  const [returnDate, setReturnDate] = useState('');
+  const [returnDate, setReturnDate] = useState(() => new URLSearchParams(window.location.hash.slice(6)).get('end') || '');
   const [returnTime, setReturnTime] = useState('10:00');
   const [availability, setAvailability] = useState(null); // null | {available, message}
   const [checking, setChecking] = useState(false);
@@ -44,13 +44,13 @@ export const RentalBookingCard = ({ vehicle, user, onConfirm }) => {
   const weekendRate = vehicle?.weekendRate || vehicle?.weekendSurgeRate || weekdayRate;
   const deposit = vehicle?.securityDeposit || 0;
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = new Date(Date.now()+19800000).toISOString().split('T')[0];
 
   const validateDates = () => {
     setDateError('');
     if (!pickupDate || !returnDate) { setDateError('Please select both pickup and return dates.'); return null; }
-    const pickup = new Date(`${pickupDate}T${pickupTime}`);
-    const ret = new Date(`${returnDate}T${returnTime}`);
+    const pickup = new Date(`${pickupDate}T${pickupTime}+05:30`);
+    const ret = new Date(`${returnDate}T${returnTime}+05:30`);
     const now = new Date();
     if (pickup < now) { setDateError('Pickup date cannot be in the past.'); return null; }
     if (ret <= pickup) { setDateError('Return date/time must be after pickup date/time.'); return null; }
@@ -97,8 +97,8 @@ export const RentalBookingCard = ({ vehicle, user, onConfirm }) => {
       weekdayRate,
       weekendRate,
       deposit,
-      pickup: new Date(`${pickupDate}T${pickupTime}`).toISOString(),
-      ret: new Date(`${returnDate}T${returnTime}`).toISOString()
+      pickup: new Date(`${pickupDate}T${pickupTime}+05:30`).toISOString(),
+      ret: new Date(`${returnDate}T${returnTime}+05:30`).toISOString()
     });
   };
 
@@ -126,20 +126,20 @@ export const RentalBookingCard = ({ vehicle, user, onConfirm }) => {
         </div>
       </div>
 
-      {/* Date Pickers */}
+      <small style={{color:'#abb9ce'}}>Bengaluru local time (IST)</small>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '14px' }}>
         <div>
           <label style={{ fontSize: '0.75rem', color: '#94A3B8', fontWeight: '600', display: 'block', marginBottom: '5px' }}>
             <Calendar size={11} style={{ display: 'inline', marginRight: '4px' }} /> PICK-UP DATE
           </label>
-          <input type="date" value={pickupDate} min={todayStr} onChange={e => { setPickupDate(e.target.value); setAvailability(null); setBreakdown(null); }}
+          <input disabled={checking} type="date" value={pickupDate} min={todayStr} onChange={e => { setPickupDate(e.target.value); setAvailability(null); setBreakdown(null); }}
             style={inputStyle} />
         </div>
         <div>
           <label style={{ fontSize: '0.75rem', color: '#94A3B8', fontWeight: '600', display: 'block', marginBottom: '5px' }}>
             <Clock size={11} style={{ display: 'inline', marginRight: '4px' }} /> PICK-UP TIME
           </label>
-          <select value={pickupTime} onChange={e => setPickupTime(e.target.value)} style={inputStyle}>
+          <select disabled={checking} value={pickupTime} onChange={e => {setPickupTime(e.target.value);setAvailability(null);setBreakdown(null);}} style={inputStyle}>
             {timeOptions.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
         </div>
@@ -147,14 +147,14 @@ export const RentalBookingCard = ({ vehicle, user, onConfirm }) => {
           <label style={{ fontSize: '0.75rem', color: '#94A3B8', fontWeight: '600', display: 'block', marginBottom: '5px' }}>
             <Calendar size={11} style={{ display: 'inline', marginRight: '4px' }} /> RETURN DATE
           </label>
-          <input type="date" value={returnDate} min={pickupDate || todayStr} onChange={e => { setReturnDate(e.target.value); setAvailability(null); setBreakdown(null); }}
+          <input disabled={checking} type="date" value={returnDate} min={pickupDate || todayStr} onChange={e => { setReturnDate(e.target.value); setAvailability(null); setBreakdown(null); }}
             style={inputStyle} />
         </div>
         <div>
           <label style={{ fontSize: '0.75rem', color: '#94A3B8', fontWeight: '600', display: 'block', marginBottom: '5px' }}>
             <Clock size={11} style={{ display: 'inline', marginRight: '4px' }} /> RETURN TIME
           </label>
-          <select value={returnTime} onChange={e => setReturnTime(e.target.value)} style={inputStyle}>
+          <select disabled={checking} value={returnTime} onChange={e => {setReturnTime(e.target.value);setAvailability(null);setBreakdown(null);}} style={inputStyle}>
             {timeOptions.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
         </div>
