@@ -59,7 +59,7 @@ export const SimilarVehicles = ({ vehicleId, vehicleType, onViewDetails }) => {
                 onMouseLeave={e => { e.currentTarget.style.border = '1px solid #2D333F'; e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none'; }}
               >
                 <div style={{ height: '150px', overflow: 'hidden', position: 'relative' }}>
-                  <img src={img} alt={v.title} onError={e => { e.target.src = fallback; }} style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.3s' }} />
+                  <img loading="lazy" decoding="async" src={img} alt={v.title} onError={e => { e.currentTarget.style.visibility = 'hidden'; }} style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.3s' }} />
                   <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, #181B20 0%, transparent 60%)' }} />
                   <span style={{ position: 'absolute', top: '8px', left: '8px', backgroundColor: `${accentColor}20`, color: accentColor, border: `1px solid ${accentColor}44`, borderRadius: '5px', padding: '3px 8px', fontSize: '0.68rem', fontWeight: '700' }}>
                     {v.vehicleType === 'Superbike' ? '🏍' : '🚗'} {v.category}
