@@ -1,5 +1,5 @@
-import React, { useState, useContext } from "react";
-import { ApexProvider, ApexContext } from "./Context/ApexContext";
+import React, { useState } from "react";
+import { ApexProvider } from "./Context/ApexContext";
 import BusinessIntroPage from "./Pages/BusinessIntroPage";
 import FleetPage from "./Pages/HomePage";
 import { DashboardPage } from "./Pages/DashboardPage";
@@ -8,9 +8,9 @@ import { VehicleDetails } from "./Pages/VehicleDetails";
 import "./index.css";
 
 const AppRoutes = () => {
-  const [activePage, setActivePage] = useState("intro"); // starts on intro page with bg video
+  const [activePage, setActivePage] = useState(() => window.location.hash.startsWith("#trip?") ? "fleet" : "intro"); // starts on intro page with bg video
   const [selectedVehicleId, setSelectedVehicleId] = useState(null);
-  const { user } = useContext(ApexContext);
+
 
   const handlePageChange = (page) => {
     setActivePage(page);
