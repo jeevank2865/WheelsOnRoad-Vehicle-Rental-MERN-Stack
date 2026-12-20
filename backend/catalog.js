@@ -56,7 +56,57 @@ async function syncFleet(){
     console.log('WheelsOnRoad catalog installed: 300 distinct models');
   }
 }
+const Booking = require('./src/models/Booking');
+const DAY = 86400000;
+function tripDays(start, end, now = Date.now()) {
+  const parse = s => {
+    if(typeof s !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(s)) return NaN;
+    const t = Date.parse(s+'T10:00:00+05:30');
+    return Number.isFinite(t) && new Date(t).toISOString().slice(0,10) === s ? t : NaN;
+  };
+  const a=parse(start), b=parse(end);
+  if(!(a>now && b>a && b-a<=31*DAY && a-now<=365*DAY)) return null;
+  return Array.from({length:7},(_,offset)=>{
+    const from=a+offset*DAY, to=b+offset*DAY;
+    let weekends=0;
+    for(let t=from;t<to;t+=DAY) if([0,6].includes(new Date(t).getUTCDay())) weekends++;
+    return {from,to,weekends,days:(to-from)/DAY};
+  });
+}
+function tripQuotes(days, vehicles, reservations) {
+  const busy=new Map();
+  for(const r of reservations){
+    const id=String(r.vehicle);
+    let mask=busy.get(id)||0;
+    days.forEach(({from,to},i)=>{
+      if(+r.startDate<=to && +r.endDate>=from) mask|=1<<i;
+    });
+    busy.set(id,mask);
+  }
+  return Object.fromEntries(vehicles.map(v=>[String(v._id),days.map(({days,weekends},i)=>{
+    if(!v.isAvailable || (busy.get(String(v._id)) & (1<<i))) return null;
+    return (days-weekends)*v.dailyRate+weekends*(v.weekendSurgeRate||v.dailyRate);
+  })]));
+}
+async function planTrip(req,res) {
+  const days=tripDays(req.query.start,req.query.end);
+  if(!days) return res.status(400).json({message:'Choose a future trip of 1–31 days within a year.'});
+  try{
+    // One fleet query and one overlap query for all seven possible departures.
+    // Only price arrays leave the server. A null entry is unavailable.
+    const [vehicles,reservations]=await Promise.all([
+      Vehicle.collection.find({archivedSample:{$ne:true}},{projection:{dailyRate:1,weekendSurgeRate:1,isAvailable:1}}).toArray(),
+      Booking.find({status:{$ne:'Cancelled'},startDate:{$lte:new Date(days[6].to)},endDate:{$gte:new Date(days[0].from)}})
+        .select('vehicle startDate endDate -_id').lean()
+    ]);
+    res.set('Cache-Control','no-store').json({quotes:tripQuotes(days,vehicles,reservations)});
+  }catch{
+    res.status(503).json({message:'Trip search unavailable. Please retry.'});
+  }
+}
+
 function registerCatalog(app){
+  app.get('/api/trip-options',planTrip);
   // Old samples remain accessible for historic booking lookups, never in browse or similar results.
   app.get('/api/vehicles', async (req,res,next)=>{
     try{
@@ -86,4 +136,4 @@ function registerCatalog(app){
     }catch(e){next(e)}
   });
 }
-module.exports={registerCatalog,syncFleet,validate,documentFor};
+module.exports={tripDays,tripQuotes,registerCatalog,syncFleet,validate,documentFor};
