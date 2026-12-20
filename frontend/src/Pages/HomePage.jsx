@@ -1,7 +1,7 @@
 import React,{useContext,useEffect,useRef,useState} from 'react';
-import {Heart, ArrowRight, Scale, Link2, X, CalendarDays, MapPin, Search, Check} from 'lucide-react';
+import {Heart, ArrowRight, Scale, Link2, X, CalendarDays, MapPin, Search, Check, SlidersHorizontal, Car, Bike, LayoutGrid, ChevronDown, User, ArrowUpRight, ArrowUpDown, RotateCcw, LogOut, Clock, Info} from 'lucide-react';
 import {ApexContext} from '../Context/ApexContext';
-import {ApexNavbar} from '../Components/ApexNavbar';
+import {AuthModal} from '../Components/ApexAuthModal';
 
 const api='http://localhost:5000/api/trip-options';
 const day=86400000;
@@ -23,7 +23,10 @@ function initial(){
 function savedIds(){
   try{return cleanIds(localStorage.getItem('wor.favorites'));}catch{return [];}
 }
-let previousFilters=base;
+let previousFilters=base, previousLimit=12;
+const showcase=['Porsche 959','Yamaha YZF-R1','BMW M4','Royal Enfield Himalayan','Ford Mustang','Ducati Panigale V2','Audi R8','Kawasaki Ninja ZX-10R','Toyota Fortuner','Yamaha MT-15','Lamborghini Huracán','Royal Enfield Hunter 350','Honda Civic','Suzuki Swift','Volkswagen Golf'];
+const rank=v=>showcase.includes(v.title)?showcase.indexOf(v.title):999;
+
 function usePrices(start,end,refresh){
   const [state,set]=useState({});
   const key=start+'/'+end+'/'+refresh;
@@ -48,14 +51,19 @@ function Picture({v}){
     onError={e=>{e.currentTarget.style.objectFit='contain';e.currentTarget.alt=v.title+' · Photo unavailable';}}/>;
 }
 export function FleetPage({onPageChange,onViewVehicle}){
-  const {vehicles,loading,lockedVehicles,fetchVehicles}=useContext(ApexContext);
+  const {user,logout,vehicles,loading,lockedVehicles,fetchVehicles}=useContext(ApexContext);
   const [[start,end],dates]=useState(initial);
   const [refresh,recheck]=useState(0);
   const [f,filters]=useState(previousFilters);
   const [saved,save]=useState(savedIds);
   const [ids,compare]=useState(()=>cleanIds(params().get('compare')).slice(0,3));
   const [focus,pin]=useState('');
-  const [limit,show]=useState(12);
+  const [limit,show]=useState(previousLimit);
+  const [login,signIn]=useState(false);
+  const help=useRef(null), refine=useRef(null), results=useRef(null);
+  const browse=()=>results.current.scrollIntoView({behavior:'smooth',block:'start'});
+  const filterCount=[f.available,f.group,f.max].filter(Boolean).length;
+  useEffect(()=>{previousLimit=limit;},[limit]);
   const [notice,say]=useState('');
   const modal=useRef(null);
   const chart=useRef(null);
@@ -109,51 +117,78 @@ export function FleetPage({onPageChange,onViewVehicle}){
     if(f.type!=='All'&&v.vehicleType!==f.type)return false;
     if(f.group&&v.category!==f.group)return false;
     if(f.saved&&!saved.includes(v._id))return false;
-    if(f.available&&quotes&&price(v)==null)return false;
+    if(f.available&&quotes&&(price(v)==null||lockedVehicles[v._id]))return false;
     if(f.max&&quotes&&(price(v)==null||price(v)>Number(f.max)))return false;
     const hay=[v.title,v.brand,v.category,v.engineCC,v.transmission,v.fuelType].join(' ').toLowerCase();
     return f.query.trim().toLowerCase().split(/\s+/).every(s=>hay.includes(s));
   });
+  if(f.order==='Featured') list.sort((a,b)=>rank(a)-rank(b));
   if(f.order==='Lowest rental')list.sort((a,b)=>(price(a)??Infinity)-(price(b)??Infinity));
   if(f.order==='Lowest deposit')list.sort((a,b)=>a.securityDeposit-b.securityDeposit);
   if(f.order==='Largest engine')list.sort((a,b)=>b.engineCC-a.engineCC);
-  const featured=list.find(v=>v._id===focus)||list[0];
+  const featured=vehicles.find(v=>v._id===focus)||list[0];
   const series=featured&&quotes?.[featured._id];
   const best=series&&Math.min(...series.filter(Number.isFinite));
-  const flag=v=>price(v)===null?'Unavailable':price(v)!=null?'Available':error?'Check details':'Unconfirmed';
-  const open=v=>{modal.current.close();onViewVehicle(v._id);};
-  const highlight=v=>{pin(v._id);chart.current.scrollIntoView({block:'center',behavior:'smooth'});};
+  const flag=v=>price(v)===null||lockedVehicles[v._id]?'Unavailable':price(v)!=null?'Available':error?'Check details':'Unconfirmed';
+  const open=v=>{modal.current.close();chart.current.close();onViewVehicle(v._id);};
+  const highlight=v=>{pin(v._id);chart.current.showModal();};
   const weekend=()=>{const a=tomorrow(),sat=add(a,(6-new Date(a).getUTCDay()+7)%7);dates([sat,add(sat,2)]);};
   const details=v=><button className="go" disabled={!!lockedVehicles[v._id]} onClick={()=>open(v)}>{lockedVehicles[v._id]?'Temporarily locked':'View Details'} <ArrowRight size={15}/></button>;
-  const reset=()=>{update(base);dates(initial());};
+  const reset=()=>update(base);
   return <div className="wor">
     <style>{styles}</style>
-    <ApexNavbar activePage="fleet" onDashboard={onPageChange}/>
-    <main className="wrap">
-      <div className="hero">
-        <section className="intro">
-          <span className="eyebrow"><MapPin size={14}/> BENGALURU &nbsp; / &nbsp; DEMO FLEET</span>
-          <h1>Plan your <em>ride.</em></h1>
-          <p>Compare rental prices for seven pickup dates. Your trip length stays the same.</p>
-          <div className="fields">
-            <label>Pickup<input type="date" min={tomorrow()} max={add(tomorrow(),363)} value={start} onChange={e=>{
-              const a=e.target.value;dates([a,a?add(a,ok?days:2):end]);
-            }}/></label>
-            <label>Return<input type="date" min={start?add(start,1):tomorrow()} max={start?add(start,31):undefined} value={end} onChange={e=>dates([start,e.target.value])}/></label>
-          </div>
-          <div className="line"><button onClick={weekend}><CalendarDays size={15}/>Next weekend</button>
-            <small>{ok?days+' day'+(days===1?'':'s')+' · ':''}10 am to 10 am IST</small></div>
-          {!ok&&<p role="alert">Choose 1–31 days starting tomorrow or later, within one year.</p>}
-        </section>
-        <section className="panel" ref={chart}>
-          <div className="line"><span className="eyebrow">FLEXIBLE DATES</span><button onClick={()=>recheck(n=>n+1)}>Refresh</button></div>
-          <h2>{featured?.title || (loading?'Loading fleet…':'No matching rides')}</h2>
+    <div className="mast">
+      <header className="bound line">
+        <button className="brand" aria-label="WheelsOnRoad home" onClick={()=>{reset();window.scrollTo({top:0,behavior:'smooth'});}}>
+          <svg width="43" height="30" viewBox="0 0 46 30" fill="none" aria-hidden="true"><path d="M1 3h8l4 15L22 3h7l2 15L39 3h7L32 28h-7l-2-14-9 14H7Z" fill="#ff782f"/></svg>
+          Wheels<span>On</span>Road
+        </button>
+        <nav>
+          <button className="navFleet" onClick={()=>{update({saved:false});browse();}}>Fleet</button>
+          <button className="how" onClick={()=>help.current.showModal()}>How it works</button>
+          <button aria-label={'Saved rides ('+saved.length+')'} aria-pressed={f.saved} onClick={()=>{update({...base,saved:!f.saved});browse();}}><Heart size={18} fill={f.saved?'currentColor':'none'}/><span>Saved</span>{saved.length>0&&<b>{saved.length}</b>}</button>
+          {user?<><button onClick={()=>onPageChange(user.role==='admin'?'admin':'dashboard')}><User size={16}/>{user.role==='admin'?'Admin':'My trips'}</button><button aria-label="Sign out" onClick={logout}><LogOut size={17}/></button></>:
+          <button className="sign" onClick={()=>signIn(true)}><User size={17}/> Sign in</button>}
+        </nav>
+      </header>
+      <div className={'scene '+(f.type==='Superbike'?'two':'')}/>
+      <section className="bound lead">
+        <span className="eyebrow"><MapPin size={15}/> Bengaluru, India</span>
+        <h1>Find your <em>ride.</em></h1>
+        <p>Self-drive cars and bikes for your next trip.</p>
+      </section>
+    </div>
+    <AuthModal isOpen={login} onClose={()=>signIn(false)}/>
+    <main className="bound wrap">
+      <form className="trip" onSubmit={e=>{e.preventDefault();if(ok){recheck(n=>n+1);browse();}}}>
+        <label className="lookup"><Search/><span>Search fleet<input type="search" aria-label="Search fleet" placeholder="Brand, model or engine size" value={f.query} onChange={e=>update({query:e.target.value})}/></span></label>
+        <label><CalendarDays/><span>Pickup<input aria-label="Pickup" type="date" required min={tomorrow()} max={add(tomorrow(),363)} value={start} onChange={e=>{
+          const a=e.target.value;dates([a,a?add(a,ok?days:2):end]);}}/></span></label>
+        <label><CalendarDays/><span>Return<input aria-label="Return" type="date" required min={start?add(start,1):tomorrow()} max={start?add(start,31):undefined} value={end} onChange={e=>dates([start,e.target.value])}/></span></label>
+        <button className="go find">Find rides <ArrowRight size={19}/></button>
+      </form>
+      <div className="hints line"><small><Clock size={14}/>{ok?days+' day'+(days===1?'':'s')+' · ':''}Pickup and return at 10 am IST</small>
+        <button onClick={weekend}>Next weekend <ArrowUpRight size={15}/></button></div>
+      {!ok&&<p role="alert">Choose a trip of 1–31 days starting tomorrow or later, within one year.</p>}
+      {error&&<div className="line panel" role="alert">Live quotes unavailable. Showing weekday rates.<button onClick={()=>recheck(n=>n+1)}>Retry</button></div>}
+      <dialog ref={help} aria-label="How it works">
+        <div className="line"><h2>How it works</h2><button aria-label="Close guide" onClick={()=>help.current.close()}><X/></button></div>
+        <h3>1. Choose your dates</h3><p>Rentals start and end in Bengaluru. Use the price calendar on any ride to compare seven pickup dates.</p>
+        <h3>2. Make a shortlist</h3><p>Save favourites on this browser, or compare up to three vehicles and share your selection with a link.</p>
+        <h3>3. Check your total</h3><p>Rental prices include weekend charges. The refundable deposit is listed separately. Open vehicle details to confirm availability before booking.</p>
+        <p>This is a portfolio demo. No payments are collected.</p>
+        <button className="go" onClick={()=>{help.current.close();browse();}}>Explore fleet <ArrowRight size={16}/></button>
+      </dialog>
+      <dialog className="calendar" ref={chart} aria-label="Price calendar">
+        <div className="line"><span className="eyebrow">Price calendar</span><button aria-label="Close calendar" onClick={()=>chart.current.close()}><X/></button></div>
+        <h2>{featured?.title}</h2>
+        <p>Pick a departure date for your {days}-day rental. Prices exclude the deposit.</p>
           {error?<p role="alert">Live quotes unavailable. Refresh or check the vehicle details.</p>:series&&ok?<>
             <div className="prices">{series.map((value,i)=>{
               const a=add(start,i);
               return <button key={a} disabled={value==null||!valid(a,add(end,i))} aria-pressed={!i}
                 aria-label={label(a)+' '+(value==null?'unavailable':money(value))}
-                onClick={()=>dates([a,add(end,i)])}>
+                onClick={()=>{dates([a,add(end,i)]);say('');}}>
                 <small>{label(a).split(',')[0]}</small><b>{a.slice(-2)}</b>
                 <i style={{height:value?Math.round(38*value/Math.max(...series))+2:2,background:value===best?'#70e1bd':'#718099'}}/>
                 <strong>{value==null?'Busy':money(value)}</strong>
@@ -161,34 +196,43 @@ export function FleetPage({onPageChange,onViewVehicle}){
             })}</div>
             <small className="mint">{!Number.isFinite(best)?'No openings this week':series[0]==null?'Available from '+label(add(start,series.findIndex(Number.isFinite))):series[0]>best?'Save '+money(series[0]-best)+' by starting '+label(add(start,series.indexOf(best))):'Lowest rental for this week'} · Before deposit</small>
           </>:<p>{!ok?'Check your dates.':featured?'Checking availability…':'Adjust your filters to see prices.'}</p>}
-        </section>
-      </div>
-      <section className="tools">
-        <div className="line">
-          <div className="chips">{['All','Superbike','Car'].map(t=><button key={t} aria-pressed={f.type===t} onClick={()=>update({type:t,group:''})}>{t==='Superbike'?'Bikes':t==='Car'?'Cars':t}</button>)}
-          <button aria-pressed={f.saved} onClick={()=>update({saved:!f.saved})}><Heart size={15}/> Saved ({saved.length})</button></div>
-          <div className="search"><Search size={17}/><input type="search" aria-label="Search fleet" placeholder="Search BMW, Ducati, Porsche, Yamaha..." value={f.query} onChange={e=>update({query:e.target.value})}/></div>
-        </div>
+
+        <div className="line"><button onClick={()=>recheck(n=>n+1)}><RotateCcw size={15}/> Refresh</button><button className="go" onClick={()=>chart.current.close()}>Done</button></div>
+      </dialog>
+      <dialog ref={refine} className="refine" aria-label="Ride filters">
+        <div className="line"><h2>Filters</h2><button aria-label="Close filters" onClick={()=>refine.current.close()}><X/></button></div>
+        <h3>Category</h3>
         <div className="chips">{groups.filter((g,i)=>f.type==='All'||(f.type==='Car'?i>=3:i<3)).map(g=><button key={g} aria-pressed={f.group===g} onClick={()=>update({group:f.group===g?'':g})}>{g}</button>)}</div>
-        <div className="chips">
-          <input aria-label="Maximum trip rental" type="number" placeholder="Max trip rental ₹" min="0" value={f.max} onChange={e=>update({max:e.target.value})}/>
-          <select aria-label="Sort rides" value={f.order} onChange={e=>update({order:e.target.value})}>{['Featured','Lowest rental','Lowest deposit','Largest engine'].map(s=><option key={s}>{s}</option>)}</select>
-          <label className="inline"><input type="checkbox" checked={f.available} onChange={()=>update({available:!f.available})}/> Available only</label>
-          <button onClick={reset}>Clear filters</button>
+        <label><h3>Maximum rental for the trip (₹)</h3><input aria-label="Maximum trip rental" type="number" placeholder="No limit" min="0" value={f.max} onChange={e=>update({max:e.target.value})}/></label>
+        <label className="inline"><input type="checkbox" checked={f.available} onChange={()=>update({available:!f.available})}/> Available only</label>
+        <p>Availability and budget filters require live quotes.</p>
+        <div className="line"><button onClick={()=>update({max:'',group:'',available:false})}>Clear filters</button><button className="go" onClick={()=>refine.current.close()}>Show {list.length} rides</button></div>
+      </dialog>
+      <section className="results" ref={results}>
+        <div className="line heading"><h2>{f.saved?'Saved rides':'Explore the fleet'} <small aria-live="polite">{loading?'…':list.length}</small></h2>
+        <button className="help" onClick={()=>help.current.showModal()}><Info size={15}/> How it works</button></div>
+        <div className="line tools">
+          <div className="chips tabs">{['All','Car','Superbike'].map(t=><button key={t} aria-pressed={f.type===t} onClick={()=>update({type:t,group:''})}>{t==='Superbike'?<><Bike size={18}/>Bikes</>:t==='Car'?<><Car size={18}/>Cars</>:<><LayoutGrid size={16}/>All</>}</button>)}</div>
+          <div className="chips utility">
+            <button onClick={()=>refine.current.showModal()}><SlidersHorizontal size={16}/> Filters {filterCount>0&&'('+filterCount+')'}</button>
+            <label className="sorting"><ArrowUpDown size={15}/><select aria-label="Sort rides" value={f.order} onChange={e=>update({order:e.target.value})}>{['Featured','Lowest rental','Lowest deposit','Largest engine'].map(s=><option key={s}>{s}</option>)}</select><ChevronDown size={15}/></label>
+          </div>
         </div>
+        {(filterCount>0||f.saved||f.query)&&<div className="chips applied">{[f.group, f.max&&'Up to '+money(Number(f.max)), f.available&&'Available only', f.saved&&'Saved', f.query].filter(Boolean).map((x,i)=><small key={i}>{x}</small>)}<button onClick={reset}><X size={14}/> Clear all</button></div>}
       </section>
-      <div className="line results"><h2>{loading?'Loading fleet…':list.length+' rides'}</h2><small>{quotes?'Rental excludes refundable deposit · Availability checked again at booking':'Live price filters apply once quotes load'}</small></div>
+      {loading&&<div className="rides" aria-label="Loading fleet">{[1,2,3].map(x=><div className="placeholder" key={x}/>)}</div>}
       {!loading&&!list.length&&<div className="panel"><h2>{!vehicles.length?'Fleet unavailable':f.saved?'No saved rides match':'No rides match'}</h2><button onClick={!vehicles.length?()=>fetchVehicles():reset}>{!vehicles.length?'Retry':'Show all rides'}</button></div>}
       <div className="rides">{list.slice(0,limit).map(v=>{
         const id=v._id,chosen=ids.includes(id),liked=saved.includes(id);
         return <article key={id}>
           <button className="picture" aria-label={'Open '+v.title} onClick={()=>open(v)}><Picture v={v}/></button>
+          <span className={'status '+(flag(v)==='Available'?'ready':'')}>{flag(v)}</span>
           <button className="heart" aria-label={'Save '+v.title} aria-pressed={liked} onClick={()=>heart(id)}><Heart fill={liked?'currentColor':'none'} size={19}/></button>
           <div className="body">
-            <div className="line"><small>{v.category}</small><small className={price(v)!=null?'mint':''}>{flag(v)}</small></div>
+            <span className="kind">{v.vehicleType==='Car'?<Car size={15}/>:<Bike size={15}/>}{v.category}</span>
             <h2>{v.title}</h2><p>{[v.engineCC&&v.engineCC+' cc',v.powerHP&&v.powerHP+' hp',v.transmission,v.fuelType].filter(Boolean).join(' · ')}</p>
-            <div className="line cost"><div><b>{money(price(v)??v.dailyRate)}</b> <small>{price(v)!=null?'/ '+days+'d':'/ weekday'}</small></div>{details(v)}</div>
-            <small>Deposit {money(v.securityDeposit)}{price(v)!=null?' · Total '+money(price(v)+v.securityDeposit):''}</small>
+            <div className="line cost"><div><b>{money(price(v)??v.dailyRate)}</b> <small>{price(v)!=null?'for '+days+(days===1?' day':' days'):'/ weekday'}</small></div>{details(v)}</div>
+            <small>Refundable deposit {money(v.securityDeposit)}{price(v)!=null?' · Total '+money(price(v)+v.securityDeposit):''}</small>
             <div className="line actions"><button aria-pressed={chosen} disabled={!chosen&&ids.length===3} onClick={()=>choose(id)}>{chosen?<Check size={15}/>:<Scale size={15}/>}Compare</button>
             <button onClick={()=>highlight(v)}><CalendarDays size={15}/>Price calendar</button></div>
           </div>
@@ -205,76 +249,144 @@ export function FleetPage({onPageChange,onViewVehicle}){
         </table></div>
         <small>Demo prices · Share dates and selected models only. Prices and availability refresh when the link opens.</small>
       </dialog>
+      <footer className="line"><span>WheelsOnRoad &nbsp; / &nbsp; Bengaluru</span><small>Portfolio demo · No real charges</small><button onClick={()=>window.scrollTo({top:0,behavior:'smooth'})}>Back to top ↑</button></footer>
     </main>
   </div>;
 }
 export default FleetPage;
 const styles=`
-.wor{background:#090d13;color:#f8fafc;min-height:100vh;font-family:Inter,-apple-system,BlinkMacSystemFont,Arial,sans-serif;color-scheme:dark}
+.wor{--orange:#ff7837;--stroke:#34363b;background:#101113;color:#fff;min-height:100vh;font-family:Inter,Arial,sans-serif;color-scheme:dark}
 .wor *{box-sizing:border-box}
-.wor .apex-container,.wor .wrap{max-width:1280px;margin:auto;padding:0 4%}
-.wor .wrap{padding-bottom:128px}
-.wor .hero,.wor .fields,.wor .rides,.wor .prices{display:grid;gap:18px}
-.wor .hero{grid-template-columns: .86fr 1.14fr;padding:44px 0 30px;gap:4%;align-items:center;background:radial-gradient(ellipse at 0 5%,#ff913012,transparent 60%)}
-.wor .intro,.wor .panel,.wor article{min-width:0}
-.wor .eyebrow,.wor .inline,.wor .line,.wor .chips,.wor .search,.wor .dock,.wor .wrap button{display:flex;align-items:center;gap:8px}
+.wor .bound{width:min(89%,1220px);margin:auto}
+.wor .mast{position:relative;background:#0a0b0d;isolation:isolate}
+.wor .scene{position:absolute;inset:0 0 0 auto;width:69%;z-index:-1;background:linear-gradient(90deg,#0a0b0d 0%,#0a0b0da8 17%,transparent 51%),linear-gradient(0deg,#101113 0%,transparent 23%,transparent 66%,#090a0cc9 100%),url(https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=1700&q=86) center 48%/cover}
+.wor .scene.two{background-image:linear-gradient(90deg,#0a0b0d,transparent 62%),linear-gradient(0deg,#101113,transparent 29%,#090a0c99),url(https://images.unsplash.com/photo-1558981806-ec527fa84c39?w=1600&q=85)}
+.wor .line,.wor nav,.wor .chips,.wor .trip,.wor .trip label,.wor .dock,.wor .inline,.wor .sorting,.wor .eyebrow,.wor .kind,.wor .hints small,.wor .heading h2,.wor header button,.wor main button{display:flex;align-items:center;gap:9px}
+.wor .line,.wor .chips{flex-wrap:wrap}
 .wor .line,.wor .dock{justify-content:space-between}
-.wor .chips,.wor .line{flex-wrap:wrap}
-.wor .eyebrow{font-size:11px;color:#ffa563;letter-spacing:2px;font-weight:800}
-.wor h1{font-size:clamp(38px,4.4vw,64px);letter-spacing:-.055em;line-height:1.05;margin:16px 0 12px}
-.wor em{color:#ff8a37;font-style:normal}
-.wor h2{font-size:22px;letter-spacing:-.035em;margin:10px 0}
-.wor p,.wor small,.wor .inline{color:#b5c2d3;font-size:14px;line-height:1.5}
-.wor small{font-size:13px}
-.wor .fields{grid-template-columns:repeat(2,minmax(0,1fr));margin:20px 0 12px;gap:10px}
-.wor label{font-size:13px;color:#b5c2d3}
-.wor .wrap button,.wor input,.wor select,.wor .search{background:#161e29;border:1px solid #303b4a;border-radius:10px;padding:10px 14px;color:#e3eaf4;font-family:inherit;font-size:13px;font-weight:600}
-.wor .wrap button{cursor:pointer;justify-content:center;transition:background .15s,border-color .15s}
-.wor .wrap button:hover,.wor .wrap button[aria-pressed=true]{border-color:#f48c42;color:#ffaf73;background:#30221c}
-.wor .wrap button:disabled{opacity:.55;cursor:not-allowed}
-.wor input[type=date]{display:block;margin-top:6px;width:100%;min-width:0;padding:12px 8px;font-size:14px}
-.wor input[type=number]{width:150px}
-.wor input[type=checkbox]{accent-color:#ff933e;width:16px;height:16px}
-.wor .panel,.wor article,.wor dialog{background:#121923;border:1px solid #2a3544;border-radius:20px;padding:22px}
-.wor .panel{background:linear-gradient(125deg,#1b2635,#101620);scroll-margin:88px}
-.wor .prices{grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:16px 0}
-.wor .prices button{flex-direction:column;padding:12px 0 10px;gap:5px;min-width:0;height:132px}
-.wor .prices i{width:35%;border-radius:4px 4px 0 0;margin-top:auto}
-.wor .prices b{font-size:18px}
-.wor .prices strong{font-size:clamp(10px,1vw,13px);letter-spacing:-.03em}
-.wor .mint{color:#79eac6}
-.wor .tools{border-block:1px solid #263140;padding:20px 0;display:grid;gap:14px}
-.wor .search{width:min(100%,390px);padding:0 12px}
-.wor .search input{background:transparent;padding:12px 0;border:0;flex:1;min-width:0}
-.wor input::placeholder{color:#a6b4c6}
-.wor .results{margin:14px 0}
-.wor .rides{grid-template-columns:repeat(auto-fill,minmax(min(310px,100%),1fr))}
-.wor article{position:relative;overflow:hidden;padding:0;display:flex;flex-direction:column}
-.wor article .picture{width:100%;padding:0;overflow:hidden;border:none;border-radius:0;aspect-ratio:1.8}
+.wor header{height:78px;border-bottom:1px solid #ffffff29}
+.wor nav{gap:22px}
+.wor header button,.wor main button,.wor select,.wor .trip input,.wor .refine input{font:inherit;font-size:14px;font-weight:600;border:none;color:inherit;background:none;cursor:pointer}
+.wor main button,.wor header button{justify-content:center;padding:10px 14px;border-radius:10px;transition:background .15s,color .15s}
+.wor header .brand{gap:0;font-size:23px;font-weight:800;letter-spacing:-1.15px;padding:0}
+.wor .brand svg{margin-right:9px}
+.wor .brand span,.wor .wrap .mint,.wor header button:hover,.wor nav button[aria-pressed=true]{color:var(--orange)}
+.wor nav button{padding:9px 5px}
+.wor nav .sign{border:1px solid #ffffff73;border-radius:24px;padding:10px 19px;background:#17191d80}
+.wor .lead{padding:70px 0 118px}
+.wor .eyebrow{text-transform:uppercase;color:#ff9b63;font-size:12px;font-weight:750;letter-spacing:2px}
+.wor h1{font-size:clamp(52px,5.8vw,88px);letter-spacing:-.061em;line-height:1.04;margin:17px 0 14px;font-weight:800}
+.wor h1 em{color:var(--orange);font-style:italic}
+.wor .lead p{font-size:clamp(16px,1.45vw,21px);color:#e2e3e6;letter-spacing:-.02em}
+.wor .wrap{position:relative;margin-top:-49px;padding-bottom:105px}
+.wor .trip{color-scheme:light;background:#fff;color:#17191e;padding:17px 19px;border-radius:19px;box-shadow:0 14px 35px #0003;gap:0}
+.wor .trip label{flex:1;min-width:0;gap:15px;padding:3px 6px 3px 2.1vw;border-left:1px solid #dcdde1}
+.wor .trip label.lookup{flex:1.42;padding-left:12px;border:0}
+.wor .trip svg{flex:none;color:#e86424;width:21px}
+.wor .trip label span{font-size:13px;font-weight:700;width:100%;min-width:0}
+.wor .trip input{display:block;width:100%;min-width:0;max-width:100%;padding:0;margin-top:5px;height:23px;color:#464b53;font-weight:500;font-size:15px}
+.wor .trip input[type=date]{max-width:159px}
+.wor .trip input[type=search]{cursor:text}
+.wor .trip input::placeholder{color:#676c76}
+.wor .wrap .go{background:var(--orange);color:#180e09;font-weight:700;border:0}
+.wor .go:hover{background:#ff9969}
+.wor .wrap .find{padding:0 2.3vw;height:60px;border-radius:13px;font-size:16px}
+.wor .find svg{color:inherit}
+.wor small,.wor main p{font-size:13px;line-height:1.55;color:#adb2bc}
+.wor .hints{margin:11px 5px 30px}
+.wor .hints button,.wor .applied button,.wor .heading .help{color:#ffa477;padding:5px 0;font-size:13px}
+.wor .results{scroll-margin-top:22px}
+.wor h2{font-size:29px;letter-spacing:-.04em;margin:0}
+.wor .heading h2 small{font-size:13px;font-weight:550;letter-spacing:0;border-radius:18px;padding:2px 10px;background:#25272c;color:#d6d8df}
+.wor .heading .help{display:none}
+.wor .tools{margin:18px 0 22px}
+.wor .chips button,.wor .sorting,.wor dialog button{border:1px solid var(--stroke);color:#e1e3e8;padding:11px 17px}
+.wor .chips button:hover,.wor dialog button:hover,.wor .actions button:hover,.wor .sorting:hover{background:#2c2e32}
+.wor .tabs button{border-radius:30px;min-width:86px}
+.wor .tabs button[aria-pressed=true]{background:#fff;color:#15171d;border-color:white}
+.wor .sorting{padding:0 12px;border-radius:10px;position:relative;gap:0}
+.wor .sorting svg{position:absolute;pointer-events:none}
+.wor .sorting svg:last-child{right:12px}
+.wor select{appearance:none;padding:12px 23px;line-height:16px}
+.wor option{background:#18191b}
+.wor .applied{margin:-6px 0 16px;overflow-wrap:anywhere}
+.wor .applied small{background:#27282c;padding:6px 12px;border-radius:30px}
+.wor .rides{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.wor article,.wor .panel,.wor dialog,.wor .placeholder{background:#1a1b1f;border:1px solid #303236;border-radius:18px;color:white}
+.wor article{position:relative;overflow:hidden;display:flex;flex-direction:column}
+.wor article:hover{border-color:#595b60}
+.wor .placeholder{height:370px;background:linear-gradient(115deg,#1a1b1f,#24262a,#1a1b1f)}
+.wor .panel{padding:22px}
+.wor article .picture{width:100%;padding:0;overflow:hidden;border-radius:0;aspect-ratio:1.78;background:#23252a}
 .wor article img,.wor th img{width:100%;height:100%;object-fit:cover;transition:transform .3s}
 .wor article .picture:hover img{transform:scale(1.04)}
-.wor article .heart{position:absolute;right:12px;top:12px;border-radius:50%;padding:10px;background:#0a101bea}
-.wor .body{padding:18px;display:flex;flex-direction:column;flex:1}
-.wor .body p{margin-bottom:20px}
-.wor .cost{margin:auto 0 8px}
-.wor .cost b{font-size:23px;letter-spacing:-.04em}
-.wor .actions{padding-top:14px;border-top:1px solid #293545;margin-top:15px}
-.wor .actions button{padding:9px;font-size:12px;flex:1;white-space:nowrap}
-.wor .wrap .go{background:#ff903d;color:#17100a;border:1px solid transparent;font-weight:750}
-.wor .wrap .go:hover{background:#ffb06c;color:#17100a}
-.wor .more{margin:28px auto}
-.wor .dock{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);max-width:96%;padding:9px;background:#202b3af5;border:1px solid #526079;box-shadow:0 8px 34px #000a;border-radius:15px;z-index:40;white-space:nowrap}
+.wor article .heart,.wor .status{position:absolute;top:14px;background:#101113cf;backdrop-filter:blur(12px);color:white;border-radius:25px}
+.wor article .heart{right:14px;padding:10px}
+.wor article .heart[aria-pressed=true],.wor .actions button[aria-pressed=true]{color:#ff905d}
+.wor .status{left:14px;font-size:12px;font-weight:600;padding:7px 11px;pointer-events:none}
+.wor .ready:before{content:"";display:inline-block;width:7px;height:7px;background:#72e8b4;border-radius:50%;margin-right:7px}
+.wor .body{padding:20px;display:flex;flex-direction:column;flex:1}
+.wor .kind{font-size:12px;color:#ff9d6f;letter-spacing:.05em;font-weight:600}
+.wor .body h2{font-size:22px;margin:8px 0 5px}
+.wor .body p{margin-bottom:19px;font-size:14px}
+.wor .cost{margin:auto 0 6px}
+.wor .cost b{font-size:22px;letter-spacing:-.04em}
+.wor .cost .go{font-size:13px;padding:11px 13px}
+.wor .actions{margin-top:16px;border-top:1px solid var(--stroke);padding-top:8px}
+.wor .actions button{font-size:13px;padding:9px 3px;color:#d0d3da}
+.wor .more{margin:30px auto;border:1px solid var(--stroke)}
+.wor .dock{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);max-width:96%;padding:9px;background:#202227fa;border:1px solid #52545a;box-shadow:0 8px 34px #000a;border-radius:15px;z-index:40;white-space:nowrap}
 .wor .dock .chips{flex-wrap:nowrap}
 .wor .dock .chips button{padding:4px;gap:3px}
 .wor .dock img{width:46px;height:32px;border-radius:5px;object-fit:cover}
-.wor dialog{color:white;width:min(900px,96vw);margin:auto;max-height:92dvh}
+.wor dialog{width:min(900px,95vw);margin:auto;max-height:92dvh;padding:26px}
 .wor dialog::backdrop{background:#02060cd9;backdrop-filter:blur(5px)}
+.wor dialog p,.wor dialog .line{margin:12px 0;font-size:15px}
+.wor dialog h3{margin:22px 0 12px;font-size:17px}
+.wor dialog:not([aria-label="Compare rides"]){max-width:580px}
+.wor dialog.calendar{max-width:700px}
+.wor .prices{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:20px 0}
+.wor .prices button{flex-direction:column;gap:6px;min-width:0;height:140px;padding:12px 0;background:#24262a}
+.wor button:disabled{opacity:.52;cursor:not-allowed}
+.wor .prices i{width:34%;border-radius:4px 4px 0 0;margin-top:auto}
+.wor .prices b{font-size:19px}
+.wor .prices strong{font-size:13px}
+.wor dialog button[aria-pressed=true]{border-color:#ff905d;color:#ffa479;background:#33211c}
+.wor .refine input[type=number]{width:100%;background:#101113;border:1px solid var(--stroke);padding:14px;border-radius:10px;cursor:text}
+.wor .inline{margin:20px 0;accent-color:#ff7637}
+.wor .inline input{height:18px;width:18px}
 .wor table{width:100%;margin:14px 0;border-collapse:collapse}
-.wor th,.wor td{text-align:left;padding:10px 8px;border-bottom:1px solid #314052;font-size:14px}
+.wor th,.wor td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--stroke);font-size:14px}
 .wor tbody th{color:#b2c1d3}
 .wor thead th:not(:first-child){min-width:150px}
 .wor th img{height:110px;display:block;margin-bottom:10px;border-radius:8px}
 .wor tbody tr:nth-child(4){color:#81ebca;background:#16302e;font-weight:700}
-@media(max-width:970px){.wor .hero{grid-template-columns:1fr;gap:20px;padding-top:24px}.wor .panel{padding:15px}.wor .search{width:100%}}
-@media(max-width:650px){.wor header .apex-container{flex-wrap:wrap;height:auto!important;padding-block:10px;gap:8px}.wor header nav{order:3;width:100%;overflow:auto;gap:6px!important}.wor header nav button{white-space:nowrap}.wor header nav button:first-child:last-child{display:none}.wor .wrap{padding-inline:14px}.wor .panel{padding:12px}.wor .prices{gap:3px;overflow:auto;grid-template-columns:repeat(7,minmax(48px,1fr))}.wor .prices strong{font-size:10px}.wor .chips button,.wor .chips select{padding:9px}.wor .dock .chips{gap:3px}.wor .dock img{width:28px}.wor .dock .go{padding:10px 6px}.wor dialog{padding:12px}.wor .apex-container{padding-inline:10px}.wor .inline{font-size:13px}}
+.wor footer{border-top:1px solid var(--stroke);margin-top:42px;padding-top:24px}
+@media(max-width:1060px){
+ .wor .bound{width:93%}.wor .rides{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+ .wor .trip label{padding-left:10px;gap:7px}.wor .trip input{font-size:14px}.wor .trip label.lookup{flex:1.25}.wor .trip{padding:14px}
+ .wor .scene{width:75%}.wor nav{gap:14px}
+}
+@media(max-width:820px){
+ .wor .trip{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.wor .trip label.lookup,.wor .find{grid-column:1/-1}
+ .wor .trip label.lookup{border-bottom:1px solid #ddd;padding:0 4px 10px}.wor .trip label:nth-child(2){border:none;padding-left:4px}
+ .wor .wrap .find{height:46px}.wor .lead{padding:48px 0 105px}.wor .how,.wor .navFleet{display:none}.wor .heading .help{display:flex}
+ .wor .hints{margin-bottom:22px}.wor .lead p{max-width:290px;line-height:1.5}
+}
+@media(max-width:660px){
+ .wor .bound{width:92%}.wor header{height:64px}.wor header .brand{font-size:18px}.wor .brand svg{width:30px;margin-right:4px}
+ .wor nav{gap:4px}.wor nav button{font-size:12px;padding:6px}.wor nav button span,.wor nav .sign svg{display:none}.wor nav .sign{padding:8px 12px}
+ .wor .scene{width:100%;background-image:linear-gradient(180deg,#090a0de6,#090a0db5 38%,transparent 65%,#101113),url(https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=900&q=82);background-position:center 24%}
+ .wor .scene.two{background-image:linear-gradient(180deg,#090a0de6,#090a0db5 38%,transparent 65%,#101113),url(https://images.unsplash.com/photo-1558981806-ec527fa84c39?w=900&q=82)}
+ .wor .lead{padding:23px 0 164px}.wor h1{font-size:43px;margin:9px 0}.wor .eyebrow{font-size:10px}.wor .lead p{display:none}
+ .wor .trip label:not(.lookup) svg{display:none}.wor .trip input{font-size:14px}.wor .trip label span{font-size:12px}
+ .wor .hints{gap:2px;margin-inline:0}.wor .hints small,.wor .hints button{font-size:11px;gap:3px}.wor .hints svg{display:none}
+ .wor h2{font-size:23px}.wor .heading .help{font-size:12px}.wor .tabs,.wor .utility{width:100%;flex-wrap:nowrap}
+ .wor .tools{margin:14px 0}.wor .tabs button{flex:1;min-width:auto;padding:10px}
+ .wor .utility{justify-content:space-between}.wor .utility button,.wor .sorting{font-size:13px;padding:9px 11px}.wor .sorting{padding-block:0}.wor select{font-size:13px;padding-block:9px}
+ .wor .rides{grid-template-columns:minmax(0,1fr)}.wor dialog{padding:15px}.wor .dock .chips{gap:3px}.wor .dock img{width:28px}.wor .dock .go{padding:10px 6px}
+ .wor .prices{grid-template-columns:repeat(4,minmax(0,1fr))}.wor .prices button{height:105px}.wor .prices i{max-height:22px}
+}
+@media(prefers-reduced-motion:reduce){.wor *{transition:none!important}}
+
 `;
