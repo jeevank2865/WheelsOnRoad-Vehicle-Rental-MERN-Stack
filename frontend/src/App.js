@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { ApexProvider } from "./Context/ApexContext";
-import BusinessIntroPage from "./Pages/BusinessIntroPage";
+
 import FleetPage from "./Pages/HomePage";
 import { DashboardPage } from "./Pages/DashboardPage";
 import { AdminPage } from "./Pages/AdminPage";
@@ -8,7 +8,7 @@ import { VehicleDetails } from "./Pages/VehicleDetails";
 import "./index.css";
 
 const AppRoutes = () => {
-  const [activePage, setActivePage] = useState(() => window.location.hash.startsWith("#trip?") ? "fleet" : "intro"); // starts on intro page with bg video
+  const [activePage, setActivePage] = useState("fleet");
   const [selectedVehicleId, setSelectedVehicleId] = useState(null);
 
 
@@ -18,7 +18,9 @@ const AppRoutes = () => {
     window.scrollTo(0, 0);
   };
 
+  const position = React.useRef(0);
   const handleViewVehicle = (vehicleId) => {
+    if(activePage === 'fleet') position.current = window.scrollY;
     setSelectedVehicleId(vehicleId);
     setActivePage("vehicleDetails");
     window.scrollTo(0, 0);
@@ -27,16 +29,8 @@ const AppRoutes = () => {
   const handleBackToFleet = () => {
     setSelectedVehicleId(null);
     setActivePage("fleet");
-    window.scrollTo(0, 0);
+    requestAnimationFrame(() => window.scrollTo(0,position.current));
   };
-
-  if (activePage === "intro") {
-    return (
-      <BusinessIntroPage
-        onExploreWheelsOnRoad={() => handlePageChange("fleet")}
-      />
-    );
-  }
 
   if (activePage === "vehicleDetails" && selectedVehicleId) {
     return (
