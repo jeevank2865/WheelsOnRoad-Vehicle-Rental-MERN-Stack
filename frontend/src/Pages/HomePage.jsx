@@ -17,14 +17,8 @@ import {
   Zap,
 } from "lucide-react";
 
-const CC_CATEGORIES_BIKES = [
-  "150cc - 250cc Sports",
-  "300cc - 500cc Supersport",
-  "650cc - 900cc Middleweight",
-  "1000cc+ Litre Class",
-];
-
-const CAR_CATEGORIES = ["Hatchback", "Sedan", "Luxury SUV", "Supercar"];
+const CC_CATEGORIES_BIKES = ["100–200 cc", "Over 200–500 cc", "Over 500–1300 cc"];
+const CAR_CATEGORIES = ["Everyday", "Luxury", "Sports"];
 
 export const FleetPage = ({ onPageChange, onViewVehicle }) => {
   const { vehicles, loading, fetchVehicles } = useContext(ApexContext);
@@ -74,7 +68,7 @@ export const FleetPage = ({ onPageChange, onViewVehicle }) => {
     ? vehicles.filter(
         (v) =>
           v.title?.toLowerCase().includes(search.toLowerCase()) ||
-          v.brand?.toLowerCase().includes(search.toLowerCase()),
+          String(v.engineCC).includes(search) || v.category?.toLowerCase().includes(search.toLowerCase()) || v.brand?.toLowerCase().includes(search.toLowerCase()),
       )
     : vehicles;
 
@@ -602,7 +596,7 @@ export const FleetPage = ({ onPageChange, onViewVehicle }) => {
 
                   {type === "Car" && <Car size={14} />}
 
-                  {type}
+                  {type === "Superbike" ? "Bikes" : type === "Car" ? "Cars" : "All"}
 
                   {active && <Check size={13} />}
                 </button>
