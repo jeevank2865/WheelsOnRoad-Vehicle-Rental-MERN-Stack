@@ -11,7 +11,55 @@ const label=date=>new Date(date).toLocaleDateString('en-IN',{weekday:'short',day
 const money=n=>Number.isFinite(n)?'₹'+n.toLocaleString('en-IN'):'—';
 const toggle=(a,x)=>a.includes(x)?a.filter(y=>y!==x):[...a,x];
 const groups=['100–200 cc','Over 200–500 cc','Over 500–1300 cc','Everyday','Luxury','Sports'];
-const base={type:'All',group:'',query:'',max:'',order:'Featured',saved:false,available:false};
+const stylesForBikes=['Scooter','Sports','Cruiser','Commuter','Adventure','Naked'];
+// Group by riding style, independently of engine size. Only use this on two-wheelers.
+function ridingStyle(v){
+  const kind=v.specifications?.Class||'';
+  if(/scooter/i.test(kind))return 'Scooter';
+  if(/cruiser/i.test(kind))return 'Cruiser';
+  if(/dual-sport|adventure|enduro/i.test(kind)||/Himalayan|Varadero|AG200|DR200|CL125|CL500/.test(v.title))return 'Adventure';
+  if(kind==='Naked'||/KTM 200 Duke|Pulsar NS200|Hunter 350|CB300R|CB400 Super Four|Kawasaki Z[34]00|MT-03|Speed Triple|Street Triple|BMW S1000R$/.test(v.title))return 'Naked';
+  if(/sport/i.test(kind)||/Ninja|S1000RR|RS660|GSX-R|1190 RC8|996R|RVF750|Supersport/.test(v.title))return 'Sports';
+  return 'Commuter';
+}
+function BikeArt({type}){
+  const hot='#ff8244';
+  const cruiser=type==='Cruiser';
+  const scooter=type==='Scooter';
+  const adv=type==='Adventure';
+  const wheel=(x,r)=><g transform={'translate('+x+' 55)'}>
+    <circle r={r} strokeWidth="4"/>
+    <circle r={r-4} strokeWidth="1.1"/>
+    <path d={'M0 -'+(r-4)+'V'+(r-4)+'M-'+(r-4)+' 0H'+(r-4)} strokeWidth="1" transform="rotate(30)"/>
+    <circle r="3" fill="currentColor"/>
+  </g>;
+  return <svg aria-hidden="true" viewBox="0 0 140 78" width="108" height="60" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round">
+    {wheel(28,scooter?12:16)}{wheel(111,scooter?12:adv?18:16)}
+    <path d="M28 55L55 51L71 57H39Z" fill="var(--bike-bg)"/>
+    {scooter?<g fill="var(--bike-bg)">
+      <path d="M9 48Q11 30 25 29H56Q55 47 65 48H78L87 24L83 15H98L108 36Q95 38 91 53H54L47 46H22Z"/>
+      <path d="M16 23L39 25L54 23L58 30H22Z M89 15L80 8H72 M99 37L111 55 M94 46Q106 30 126 44L117 45Q108 41 94 46Z"/>
+      <path d="M23 35H42M26 39H39M93 22H99" stroke={hot}/>
+    </g>:<g fill="var(--bike-bg)">
+      <path d="M28 55L50 32L64 55L92 29 M91 28L111 55M98 27L114 53 M96 43Q110 30 124 42"/>
+      <path d="M52 39L76 36L82 46L72 58H58L49 50Z"/>
+      <circle cx="63" cy="48" r="6"/>
+      {cruiser?<><path d="M9 41Q19 30 36 34L50 41H62L59 35L36 28H23L13 31Z M56 35Q62 18 85 24L91 30L80 38H67Z M90 26L82 9H72 M100 25H92L91 18H99Z M24 28L17 12"/>
+      <path d="M41 47L51 61H87M20 53L30 61H66" strokeWidth="3"/><path stroke={hot} d="M60 31L78 29L69 34"/></>:
+      type==='Sports'?<><path d="M6 15L32 20L44 27H56Q67 15 80 20L93 24L87 11L100 15L116 31L94 36L82 59H64L73 43L50 32L25 29Z"/>
+      <path d="M30 20L47 23L53 27M89 24L101 26L111 30M75 59H51L27 47L19 45L15 52L47 63H78Z"/>
+      <path d="M62 30L88 32L76 39M86 42L82 51" stroke={hot}/></>:
+      adv?<><path d="M10 20H45L54 27L73 17L85 20L92 5L102 8L106 25L123 29L94 34L75 45L56 35L20 31Z M15 22H40V39H15Z M79 19L73 11H65 M90 33L107 55"/>
+      <path stroke={hot} d="M58 28L82 24L74 33M20 28H34"/></>:
+      type==='Naked'?<><path d="M10 18L37 21L47 28L57 27Q66 14 81 20L91 27L79 38L55 34L34 30Z M91 23L104 24L99 33L95 31Z M88 24L81 14H72 M38 33L50 47L58 35M26 61H68"/>
+      <path stroke={hot} d="M43 31L54 42L75 35L62 30Z"/></>:
+      <><path d="M11 23H48L55 27Q66 16 83 23L89 30L76 35H49L38 30H14Z M89 26L80 13H74 M97 20H104V29H97Z M13 37Q23 29 39 36M14 61H68L73 56M36 31L46 49"/>
+      <path d="M57 29H78M49 36L54 42" stroke={hot}/></>}
+    </g>}
+  </svg>;
+}
+
+const base={style:'',type:'All',group:'',query:'',max:'',order:'Featured',saved:false,available:false};
 const params=()=>new URLSearchParams(window.location.hash.slice(6));
 const cleanIds=s=>[...new Set((s||'').split(',').filter(v=>/^[0-9a-f]{24}$/.test(v)))];
 const tomorrow=()=>iso(Date.now()+19800000+day);
@@ -24,7 +72,7 @@ function savedIds(){
   try{return cleanIds(localStorage.getItem('wor.favorites'));}catch{return [];}
 }
 let previousFilters=base, previousLimit=12;
-const showcase=['Porsche 959','Yamaha YZF-R1','BMW M4','Royal Enfield Himalayan','Ford Mustang','Ducati Panigale V2','Audi R8','Kawasaki Ninja ZX-10R','Toyota Fortuner','Yamaha MT-15','Lamborghini Huracán','Royal Enfield Hunter 350','Honda Civic','Suzuki Swift','Volkswagen Golf'];
+const showcase=['Porsche 959','Yamaha YZF-R1','BMW M4','Honda Activa','TVS NTORQ 125','Suzuki Access 125','Royal Enfield Himalayan','Ford Mustang','Ducati Panigale V2','Audi R8','Kawasaki Ninja ZX-10R','Toyota Fortuner','Yamaha MT-15','Lamborghini Huracán','Royal Enfield Hunter 350','Honda Civic','Suzuki Swift','Volkswagen Golf'];
 const rank=v=>showcase.includes(v.title)?showcase.indexOf(v.title):999;
 
 function usePrices(start,end,refresh){
@@ -113,15 +161,20 @@ export function FleetPage({onPageChange,onViewVehicle}){
     if(next.length<=3)compare(next);
     if(!next.length)modal.current.close();
   };
-  const list=vehicles.filter(v=>{
+  const filtered=vehicles.filter(v=>{
     if(f.type!=='All'&&v.vehicleType!==f.type)return false;
     if(f.group&&v.category!==f.group)return false;
     if(f.saved&&!saved.includes(v._id))return false;
     if(f.available&&quotes&&(price(v)==null||lockedVehicles[v._id]))return false;
     if(f.max&&quotes&&(price(v)==null||price(v)>Number(f.max)))return false;
-    const hay=[v.title,v.brand,v.category,v.engineCC,v.transmission,v.fuelType].join(' ').toLowerCase();
+    const hay=[v.title,v.brand,v.category,v.vehicleType==='Superbike'?ridingStyle(v):'',v.engineCC,v.transmission,v.fuelType].join(' ').toLowerCase();
     return f.query.trim().toLowerCase().split(/\s+/).every(s=>hay.includes(s));
   });
+  const bikesOnly=f.type==='Superbike';
+  const list=bikesOnly&&f.style ? filtered.filter(v=>ridingStyle(v)===f.style) : filtered;
+  const counts=bikesOnly?filtered.reduce((counts,v)=>{
+    const key=ridingStyle(v); counts[key]=(counts[key]||0)+1;return counts;
+  },{}):{};
   if(f.order==='Featured') list.sort((a,b)=>rank(a)-rank(b));
   if(f.order==='Lowest rental')list.sort((a,b)=>(price(a)??Infinity)-(price(b)??Infinity));
   if(f.order==='Lowest deposit')list.sort((a,b)=>a.securityDeposit-b.securityDeposit);
@@ -212,14 +265,27 @@ export function FleetPage({onPageChange,onViewVehicle}){
         <div className="line heading"><h2>{f.saved?'Saved rides':'Explore the fleet'} <small aria-live="polite">{loading?'…':list.length}</small></h2>
         <button className="help" onClick={()=>help.current.showModal()}><Info size={15}/> How it works</button></div>
         <div className="line tools">
-          <div className="chips tabs">{['All','Car','Superbike'].map(t=><button key={t} aria-pressed={f.type===t} onClick={()=>update({type:t,group:''})}>{t==='Superbike'?<><Bike size={18}/>Bikes</>:t==='Car'?<><Car size={18}/>Cars</>:<><LayoutGrid size={16}/>All</>}</button>)}</div>
+          <div className="chips tabs">{['All','Car','Superbike'].map(t=><button key={t} aria-pressed={f.type===t} onClick={()=>update({type:t,group:'',style:''})}>{t==='Superbike'?<><Bike size={18}/>Bikes</>:t==='Car'?<><Car size={18}/>Cars</>:<><LayoutGrid size={16}/>All</>}</button>)}</div>
           <div className="chips utility">
             <button onClick={()=>refine.current.showModal()}><SlidersHorizontal size={16}/> Filters {filterCount>0&&'('+filterCount+')'}</button>
             <label className="sorting"><ArrowUpDown size={15}/><select aria-label="Sort rides" value={f.order} onChange={e=>update({order:e.target.value})}>{['Featured','Lowest rental','Lowest deposit','Largest engine'].map(s=><option key={s}>{s}</option>)}</select><ChevronDown size={15}/></label>
           </div>
         </div>
-        {(filterCount>0||f.saved||f.query)&&<div className="chips applied">{[f.group, f.max&&'Up to '+money(Number(f.max)), f.available&&'Available only', f.saved&&'Saved', f.query].filter(Boolean).map((x,i)=><small key={i}>{x}</small>)}<button onClick={reset}><X size={14}/> Clear all</button></div>}
+        {(filterCount>0||f.saved||f.query||f.style)&&<div className="chips applied">{[f.style,f.group, f.max&&'Up to '+money(Number(f.max)), f.available&&'Available only', f.saved&&'Saved', f.query].filter(Boolean).map((x,i)=><small key={i}>{x}</small>)}<button onClick={reset}><X size={14}/> Clear all</button></div>}
       </section>
+      <div className={bikesOnly?'bikeLayout':''}>
+        {bikesOnly&&<aside className="stylePanel" aria-label="Bike categories">
+          <div className="line"><h3>Categories</h3>{f.style&&<button className="clearStyle" onClick={()=>update({style:''})}>Reset</button>}</div>
+          <div className="styleTiles">{stylesForBikes.map(type=>{
+            const number=counts[type]||0;
+            return <button key={type} aria-label={type} aria-pressed={f.style===type}
+              onClick={()=>update({style:f.style===type?'':type})}>
+              <BikeArt type={type}/><span>{type}</span>
+              <small>{loading?'…':number+(number===1?' ride':' rides')}</small>
+            </button>;
+          })}</div>
+        </aside>}
+        <div className={bikesOnly?'bikeResults':''}>
       {loading&&<div className="rides" aria-label="Loading fleet">{[1,2,3].map(x=><div className="placeholder" key={x}/>)}</div>}
       {!loading&&!list.length&&<div className="panel"><h2>{!vehicles.length?'Fleet unavailable':f.saved?'No saved rides match':'No rides match'}</h2><button onClick={!vehicles.length?()=>fetchVehicles():reset}>{!vehicles.length?'Retry':'Show all rides'}</button></div>}
       <div className="rides">{list.slice(0,limit).map(v=>{
@@ -229,7 +295,7 @@ export function FleetPage({onPageChange,onViewVehicle}){
           <span className={'status '+(flag(v)==='Available'?'ready':'')}>{flag(v)}</span>
           <button className="heart" aria-label={'Save '+v.title} aria-pressed={liked} onClick={()=>heart(id)}><Heart fill={liked?'currentColor':'none'} size={19}/></button>
           <div className="body">
-            <span className="kind">{v.vehicleType==='Car'?<Car size={15}/>:<Bike size={15}/>}{v.category}</span>
+            <span className="kind">{v.vehicleType==='Car'?<Car size={15}/>:<Bike size={15}/>}{v.vehicleType==='Superbike'?ridingStyle(v)+' · ':''}{v.category}</span>
             <h2>{v.title}</h2><p>{[v.engineCC&&v.engineCC+' cc',v.powerHP&&v.powerHP+' hp',v.transmission,v.fuelType].filter(Boolean).join(' · ')}</p>
             <div className="line cost"><div><b>{money(price(v)??v.dailyRate)}</b> <small>{price(v)!=null?'for '+days+(days===1?' day':' days'):'/ weekday'}</small></div>{details(v)}</div>
             <small>Refundable deposit {money(v.securityDeposit)}{price(v)!=null?' · Total '+money(price(v)+v.securityDeposit):''}</small>
@@ -239,6 +305,7 @@ export function FleetPage({onPageChange,onViewVehicle}){
         </article>;
       })}</div>
       {list.length>limit&&<button className="more" onClick={()=>show(n=>n+12)}>Show more rides · {list.length-limit} left</button>}
+      </div></div>
       {picked.length>0&&<aside className="dock"><div className="chips">{picked.map(v=><button key={v._id} aria-label={'Remove '+v.title} onClick={()=>choose(v._id)}><Picture v={v}/><X size={14}/></button>)}</div>
         <button className="go" onClick={()=>modal.current.showModal()}>Compare {picked.length} / 3</button></aside>}
       <dialog ref={modal} aria-label="Compare rides">
@@ -387,6 +454,39 @@ const styles=`
  .wor .rides{grid-template-columns:minmax(0,1fr)}.wor dialog{padding:15px}.wor .dock .chips{gap:3px}.wor .dock img{width:28px}.wor .dock .go{padding:10px 6px}
  .wor .prices{grid-template-columns:repeat(4,minmax(0,1fr))}.wor .prices button{height:105px}.wor .prices i{max-height:22px}
 }
+.wor .bikeLayout{display:grid;grid-template-columns:174px minmax(0,1fr);gap:24px;align-items:start}
+.wor .stylePanel{border:1px solid var(--stroke);background:#16171a;border-radius:18px;padding:13px}
+.wor .stylePanel h3{font-size:17px;letter-spacing:-.03em;margin:4px 0 14px}
+.wor .styleTiles{display:grid;gap:10px}
+.wor .styleTiles button{--bike-bg:#1c1e22;flex-direction:column;gap:3px;width:100%;background:var(--bike-bg);border:1px solid #393b42;padding:10px 3px 12px;color:#f1f2f3;border-radius:13px}
+.wor .styleTiles button:hover{border-color:#fa9b68}
+.wor .styleTiles button[aria-pressed=true]{--bike-bg:#35241f;border-color:#ff8043;color:#ffb68e}
+.wor .styleTiles svg{max-width:95%;height:auto}
+.wor .styleTiles small{font-size:12px;font-weight:400}
+.wor .stylePanel .clearStyle{font-size:12px;padding:5px;color:#ff9d6f}
+.wor .stylePanel .line{margin-bottom:6px}
+.wor .stylePanel .line h3{margin-bottom:7px}
+.wor .bikeResults{min-width:0}
+.wor .bikeResults .rides{grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:18px}
+.wor .bikeResults .rides article{width:100%;max-width:500px}
+.wor .bikeResults .body{padding:16px}
+.wor .bikeResults .cost .go{padding:10px 9px}
+.wor .bikeResults .kind{letter-spacing:.015em}
+@media(max-width:940px){
+ .wor .bikeLayout{display:block}
+ .wor .stylePanel{padding:0;border:none;background:transparent;margin-bottom:20px}
+ .wor .styleTiles{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+ .wor .styleTiles button{font-size:13px;padding:6px 2px}
+ .wor .styleTiles svg{max-width:88px;width:90%}
+}
+@media(max-width:660px){
+ .wor .styleTiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .wor .styleTiles button{min-height:94px;gap:1px}
+ .wor .styleTiles small{font-size:11px}
+ .wor .bikeResults .rides{grid-template-columns:1fr}
+ .wor .bikeResults .rides article{max-width:none}
+}
+
 @media(prefers-reduced-motion:reduce){.wor *{transition:none!important}}
 
 `;
