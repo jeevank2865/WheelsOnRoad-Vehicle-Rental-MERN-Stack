@@ -35,7 +35,7 @@ export const VehicleGallery = ({ images = [], title = '' }) => {
         <img
           src={galleryImages[activeIdx]}
           alt={`${title} view ${activeIdx + 1}`}
-          onError={(e) => { e.target.src = fallback; }}
+          onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}
           style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'all 0.3s ease' }}
         />
 
