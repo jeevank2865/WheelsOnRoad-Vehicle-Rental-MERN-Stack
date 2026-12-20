@@ -13,7 +13,7 @@ export const VehicleCard = ({ vehicle, onViewDetails }) => {
   const accentColor = '#FF7A00';
   const fallback = isBike ? BIKE_FALLBACK : CAR_FALLBACK;
   const vehicleImage = vehicle.images && vehicle.images[0] ? vehicle.images[0] : fallback;
-  const avgRating = vehicle.averageRating || 4.8;
+  const avgRating = vehicle.averageRating || 0;
   const reviewCount = vehicle.reviewCount || 0;
 
   const handleClick = () => {
@@ -37,10 +37,10 @@ export const VehicleCard = ({ vehicle, onViewDetails }) => {
     >
       {/* Image */}
       <div style={{ position: 'relative', height: '200px', overflow: 'hidden', backgroundColor: '#20242B' }}>
-        <img
+        <img loading="lazy" decoding="async"
           src={vehicleImage}
           alt={`${vehicle.brand} ${vehicle.title}`}
-          onError={(e) => { e.target.src = fallback; }}
+          onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}
           style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.4s ease' }}
         />
         <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, #181B20 5%, transparent 50%)' }} />
@@ -48,7 +48,7 @@ export const VehicleCard = ({ vehicle, onViewDetails }) => {
         {/* Vehicle Type Badge */}
         <div style={{ position: 'absolute', top: '12px', left: '12px' }}>
           <span style={{ backgroundColor: 'rgba(255, 122, 0, 0.15)', color: accentColor, border: `1px solid ${accentColor}44`, padding: '4px 10px', borderRadius: '6px', fontSize: '0.72rem', fontWeight: '700', letterSpacing: '0.5px' }}>
-            {isBike ? '🏍 SUPERBIKE' : '🏎 CAR'}
+            {isBike ? '🏍 BIKE' : '🏎 CAR'}
           </span>
         </div>
 
@@ -79,7 +79,7 @@ export const VehicleCard = ({ vehicle, onViewDetails }) => {
           )}
         </div>
 
-        {/* Rating */}
+        {reviewCount > 0 ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px' }}>
           <div style={{ display: 'flex', gap: '1px' }}>
             {[1,2,3,4,5].map(i => (
@@ -90,6 +90,7 @@ export const VehicleCard = ({ vehicle, onViewDetails }) => {
           {reviewCount > 0 && <span style={{ color: '#64748B', fontSize: '0.75rem' }}>({reviewCount})</span>}
         </div>
 
+         ) : <small style={{color:'#CBD5E1'}}>{vehicle.category} · Demo rate</small>}
         {/* Spec Chips */}
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '14px' }}>
           {vehicle.engineCC && <span className="badge-cc"><Gauge size={12} />{vehicle.engineCC}cc</span>}
