@@ -54,6 +54,21 @@ const clashes=(vehicle,dates,except)=>({vehicle,status:{$ne:'Cancelled'},startDa
 async function check(v,dates,except,session){
   if(!v.isAvailable||await Booking.collection.findOne(clashes(v._id,dates,except),{session}))deny(409,'This vehicle is unavailable for those dates.');
 }
+// Mock amounts are in paise. No user-supplied account, card or PIN is accepted.
+function recordMock(b,patch,method,outcome,amount,key){
+  const entry={id:'WOR-'+crypto.randomBytes(8).toString('hex').toUpperCase(),method,outcome,amount,key,at:new Date()};
+  patch.mockHistory=[...(patch.mockHistory||b.mockHistory||[]),entry].slice(-60);
+  return entry;
+}
+function refundMock(b,patch,amount,key){
+  const charge=b.mockCharge;
+  if(!charge||!Number.isSafeInteger(amount)||amount<=0||amount>charge.amount-charge.refunded)
+    deny(409,'Review the remaining refundable balance.');
+  recordMock(b,patch,charge.method,'refunded',amount,key);
+  const refunded=charge.refunded+amount;
+  patch.mockCharge={...charge,refunded};
+  patch.paymentStatus=refunded===charge.amount?'MOCK_REFUNDED':'MOCK_PARTIAL';
+}
 function registerOperations(app){
   const admin=[protect,authorize('admin')];
   const users=User.collection, bookings=Booking.collection;
@@ -157,7 +172,32 @@ function registerOperations(app){
       if (b.checkoutUntil>new Date()) deny(409,'Checkout is starting. Try again shortly.');
       if (b.gatewayMode && !asAdmin && action!=='cancel') deny(409,'An order already exists. Cancel and rebook to change dates.');
       if (b.gatewayReference && !asAdmin && b.paymentStatus!=='TEST_REFUNDED') deny(409,'Contact the rental desk for a refund first.');
-      if(asAdmin){
+      if(action==='mock-pay'||action==='mock-refund'){
+        if(b.gatewayMode||b.razorpayOrderId||b.paymentStatus==='CONFIRMED')deny(409,'This booking uses another payment method.');
+        const {key,method,outcome,amount,expectedRefunded,chargeId}=req.body;
+        if(typeof key!=='string'||!/^[-a-zA-Z0-9]{12,64}$/.test(key))deny(400,'Missing attempt reference.');
+        if(b.mockHistory?.some(e=>e.key===key))return b;
+        if(action==='mock-refund'){
+          if(!asAdmin)deny(403,'Only admins can issue refunds.');
+          if(!b.mockCharge||chargeId!==b.mockCharge.id||expectedRefunded!==b.mockCharge.refunded)
+            deny(409,'Payment changed. Refresh before retrying.');
+          refundMock(b,patch,amount,key);
+        }else{
+          if(asAdmin||b.demoPaidAt||b.mockCharge||!['Pending Approval','Confirmed'].includes(b.status)||b.startDate<=new Date())
+            deny(409,'Payment unavailable. Refresh your booking.');
+          if(!['UPI','QR','Card'].includes(method)||!['approved','declined','expired'].includes(outcome))
+            deny(400,'Choose a demo method and outcome.');
+          const due=b.totalCost*100;
+          if(!Number.isSafeInteger(due)||due<1||amount!==due||req.body.startDate!==b.startDate.toISOString())
+            deny(409,'Trip changed. Refresh and check the total.');
+          const entry=recordMock(b,patch,method,outcome,due,key);
+          if(outcome==='approved'){
+            patch.demoPaidAt=entry.at;
+            patch.mockCharge={id:entry.id,amount:due,method,refunded:0};
+            patch.paymentStatus='MOCK_PAID';
+          }else patch.paymentStatus=outcome==='expired'?'MOCK_EXPIRED':'MOCK_DECLINED';
+        }
+      }else if(asAdmin){
         if(!['Pending Approval','Confirmed','Active (Rented)','Completed','Cancelled'].includes(status))deny(400,'Choose a booking status.');
         if(status!=='Cancelled'&&['Cancelled','Completed'].includes(b.status))await check(v,b,b._id,session);
         if(status==='Active (Rented)'&&!v.isAvailable)deny(409,'Vehicle is in maintenance.');
@@ -176,12 +216,17 @@ function registerOperations(app){
           patch.demoPaidAt=new Date();
         }else deny(400,'Choose an action.');
       }
-      if(patch.status==='Cancelled'&&!b.gatewayReference&&b.paymentStatus!=='CONFIRMED')patch.paymentStatus='CANCELLED';
+      if((patch.status==='Cancelled'||action==='reschedule')&&b.mockCharge){
+        const remaining=b.mockCharge.amount-b.mockCharge.refunded;
+        if(remaining>0)refundMock(b,patch,remaining,crypto.randomUUID());
+        if(action==='reschedule')Object.assign(patch,{mockCharge:null,paymentStatus:'PAYMENT_PENDING'});
+      }
+      if(patch.status==='Cancelled'&&!b.mockCharge&&!b.gatewayReference&&b.paymentStatus!=='CONFIRMED')patch.paymentStatus='CANCELLED';
       if(b.status==='Cancelled'&&patch.status!=='Cancelled'&&b.paymentStatus==='CANCELLED')patch.paymentStatus='PAYMENT_PENDING';
-      return bookings.findOneAndUpdate(query,{$set:patch},{session,returnDocument:'after',includeResultMetadata:false,projection:{_id:1,status:1,totalCost:1,demoPaidAt:1}});
+      return bookings.findOneAndUpdate(query,{$set:patch},{session,returnDocument:'after',includeResultMetadata:false,projection:{_id:1,status:1,totalCost:1,demoPaidAt:1,paymentStatus:1,mockCharge:1,mockHistory:1}});
     });
     req.io?.emit('vehicleAvailabilityUpdated',{vehicleId:initial.vehicle});
-    res.json({_id:updated._id,status:updated.status,totalCost:updated.totalCost,demoPaidAt:updated.demoPaidAt});
+    res.json({_id:updated._id,status:updated.status,totalCost:updated.totalCost,demoPaidAt:updated.demoPaidAt,paymentStatus:updated.paymentStatus,mockCharge:updated.mockCharge,mockHistory:updated.mockHistory});
   });
   app.put('/api/bookings/:id',protect,change(false));
   app.put('/api/bookings/:id/status',...admin,change(true));
