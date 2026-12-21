@@ -1,19 +1,50 @@
 import React from 'react';
-import ReactDOM from 'react-dom/client';
+import {createRoot} from 'react-dom/client';
+import BusinessIntroPage from './Pages/BusinessIntroPage';
 import './index.css';
-import App from './App';
-import reportWebVitals from './reportWebVitals';
-import ShopContextProvider from './Context/ShopContext';
 
-const root = ReactDOM.createRoot(document.getElementById('root'));
-root.render(
-  <ShopContextProvider>
-    <App />
-  </ShopContextProvider>
-);
-// <React.StrictMode></React.StrictMode>
+const root = createRoot(document.getElementById('root'));
+const controller = new AbortController();
+const timeout = setTimeout(() => controller.abort(), 45000);
+const api = process.env.NODE_ENV === 'production'
+  ? 'https://wheelsonroad-api.onrender.com' : 'http://localhost:5000';
 
-// If you want to start measuring performance in your app, pass a function
-// to log results (for example: reportWebVitals(console.log))
-// or send to an analytics endpoint. Learn more: https://bit.ly/CRA-vitals
-reportWebVitals();
+// Start waking the rental service immediately, in parallel with the UI.
+// Hand off this single public request to ApexProvider, never cache reservations.
+window.worInitialFleet = {
+  at: Date.now(),
+  request: fetch(api + '/api/vehicles', {signal: controller.signal})
+    .then(response => response.ok ? response.json() : null)
+    .then(rows => Array.isArray(rows) ? rows : null)
+    .catch(() => null)
+    .finally(() => clearTimeout(timeout))
+};
+
+let app;
+function preload() {
+  if (!app) app = import('./App').catch(() => { app = null; return null; });
+  return app;
+}
+
+async function enter() {
+  if (!window.location.hash.startsWith('#trip?')) {
+    window.history.replaceState(null, '', '#trip?');
+  }
+  root.render(<div style={{color:'white',padding:'8vh 6vw',font:'600 20px Arial'}} role="status">Opening WheelsOnRoad…</div>);
+  const module = await preload();
+  if (module) {
+    const App = module.default;
+    root.render(<App/>);
+  } else {
+    root.render(<div style={{color:'white',padding:'8vh 6vw'}} role="alert">Connection interrupted. <button onClick={()=>window.location.reload()}>Reload fleet</button></div>);
+  }
+}
+
+if (window.location.hash.startsWith('#trip?') || document.documentElement.classList.contains('direct')) {
+  enter();
+} else {
+  root.render(<BusinessIntroPage onExploreWheelsOnRoad={enter}/>);
+  // Fetch the booking UI while the visitor watches the video.
+  if (window.requestIdleCallback) window.requestIdleCallback(preload, {timeout: 800});
+  else setTimeout(preload, 250);
+}
