@@ -257,19 +257,22 @@ function MockDesk(){
   }
   useEffect(()=>{load().catch(()=>say('Could not load demo payments. Refresh to retry.'))},[]);
   const matches=rows.filter(b=>[b.vehicleTitle,b.user?.email,b._id,...b.mockHistory.map(t=>t.id)].join(' ').toLowerCase().includes(query.toLowerCase()));
-  return <section className="panel" style={{marginBottom:20}}>
-    <h2>WheelsOnRoad Pay · Simulator</h2>
-    <p>UPI, QR and test card transactions are simulated and excluded from income. Manual UPI settings do not affect this checkout.</p>
-    <input aria-label="Search demo transactions" placeholder="Booking, email or reference" value={query} onChange={e=>search(e.target.value)}/>
-    <button onClick={()=>run(async()=>{await load();say('Transactions refreshed.')})} disabled={busy}>Refresh</button>
+  return <section className="panel payDesk">
+    <div className="payIntro"><h2>WheelsOnRoad Pay</h2><p>Simulated transactions · Excluded from rental income</p></div>
+    <div className="payTools"><label>Search transactions<input type="search" placeholder="Booking, email or reference" value={query} onChange={e=>search(e.target.value)}/></label>
+      <button onClick={()=>run(async()=>{await load();say('Transactions refreshed.')})} disabled={busy}>Refresh</button></div>
     {note&&<p role="status">{note}</p>}{error&&<p role="alert">{error}</p>}
     {!matches.length&&<p>No matching demo payments.</p>}
     {matches.map(b=>{
       const c=b.mockCharge,remaining=c?c.amount-c.refunded:0;
-      return <details key={b._id} style={{padding:'14px 0',borderTop:'1px solid #34363b'}}>
-        <summary style={{cursor:'pointer'}}>{b.vehicleTitle} · {paymentLabel(b)} · #{b._id.slice(-6).toUpperCase()}</summary>
-        <History b={b}/>
-        {remaining>0&&<form key={c.id+c.refunded} onSubmit={e=>{
+      return <details key={b._id} className="payRecord">
+        <summary><strong>{b.vehicleTitle}<small>Booking #{b._id.slice(-6).toUpperCase()}</small></strong><span className="payStatus">{paymentLabel(b)}</span><b>{money(b.totalCost)}</b></summary>
+        <div className="payBody"><h3>Transaction history</h3>
+          {[...b.mockHistory].reverse().map(t=><div className="payEvent" key={t.id}>
+            <strong>{t.method} · {t.outcome}</strong><b>{mockAmount(t.amount)}</b>
+            <code>{t.id}</code><time dateTime={t.at}>{date(t.at)} IST</time>
+          </div>)}
+        {remaining>0&&<form className="payRefund" key={c.id+c.refunded} onSubmit={e=>{
           e.preventDefault();
           const amount=Math.round(Number(e.currentTarget.elements.valueINR.value)*100);
           if(!window.confirm('Simulate a refund of '+mockAmount(amount)+' on '+c.id+'?'))return;
@@ -278,11 +281,11 @@ function MockDesk(){
             await load();say('Demo refund recorded for '+c.id);
           });
         }}>
-          <label>Refund amount (₹) · {mockAmount(remaining)} remaining
+          <label>Refund amount (₹)<small>Available to refund: {mockAmount(remaining)}</small>
             <input type="number" name="valueINR" required step="0.01" min="0.01" max={remaining/100} defaultValue={remaining/100}/>
           </label>
           <button disabled={busy} className="primary">Simulate refund</button>
-        </form>}
+        </form>}</div>
       </details>;
     })}
   </section>;
