@@ -30,6 +30,9 @@ A full-stack booking platform for discovering and renting cars and motorcycles. 
 ### Admin fleet management
 ![Admin fleet management console](Images/%20Fleet%20Management%20Console.png)
 
+### MongoDB vehicle data
+![MongoDB Atlas vehicle collection](Images/MongoDB%20Database.png)
+
 ## Features
 
 ### Customer application
