@@ -53,9 +53,8 @@ html.direct #bootIntro{display:none}
 @media(max-height:540px){.worIntro header,.worIntro footer{min-height:58px}.worIntro section{padding:18px 0}.worIntro h1{font-size:44px;margin:10px 0}.worIntro .wiExplore{margin-top:14px;min-height:46px}}
 </style>
 <script>
-try {
-  if(location.hash.indexOf('#trip?')===0 || localStorage.getItem('apexlease_token')) document.documentElement.className='direct';
-} catch(e) {}
+// Only shared trip links should skip the welcome screen.
+if (location.hash.startsWith('#trip?')) document.documentElement.className='direct';
 window.addEventListener('error',function(event){
   if(event.target && event.target.tagName==='SCRIPT' && event.target.src.indexOf('/static/js/main.')!==-1){
     var message=document.getElementById('bootMessage');
