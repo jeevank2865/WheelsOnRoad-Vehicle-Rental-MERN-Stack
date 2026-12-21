@@ -43,6 +43,7 @@ const Workspace = ({admin}) => {
       <VehicleDetails
         vehicleId={selectedVehicleId}
         onBack={handleBackToFleet}
+        onBookings={() => handlePageChange("dashboard")}
         onViewSimilar={handleViewVehicle}
       />
     );
