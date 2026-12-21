@@ -1,7 +1,7 @@
 import React,{useEffect,useState,useContext,useRef,useMemo} from 'react';
 import {createPortal} from 'react-dom';
 import {ApexContext} from '../Context/ApexContext';
-import {ArrowUpRight,CalendarDays,FileText,KeyRound,MapPin,Sparkles,Users,Wrench,X} from 'lucide-react';
+import {Smartphone,QrCode,CreditCard,ArrowUpRight,CalendarDays,FileText,KeyRound,MapPin,Sparkles,Users,Wrench,X} from 'lucide-react';
 
 const root='http://localhost:5000/api/';
 const money=n=>'₹'+Number(n).toLocaleString('en-IN');
@@ -161,6 +161,133 @@ function TestCheckout({b,refresh,eligible}){
     {error&&<small role="alert">{error}</small>}
   </>;
 }
+const mockAmount=n=>money(n/100);
+const mockLabels={MOCK_PAID:'Paid · Demo',MOCK_DECLINED:'Declined · Demo',MOCK_EXPIRED:'Timed out · Demo',MOCK_PARTIAL:'Partially refunded · Demo',MOCK_REFUNDED:'Refunded · Demo'};
+const demoQR='data:image/png;base64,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';
+function History({b}){
+  if(!b.mockHistory?.length)return null;
+  return <div style={{margin:'14px 0',overflowWrap:'anywhere'}}>
+    <strong>Demo transactions</strong>
+    {[...b.mockHistory].reverse().map(t=><p key={t.id} style={{fontSize:14}}>
+      {t.method} · {t.outcome} · {mockAmount(t.amount)}
+      <small>{t.id} · {date(t.at)} IST</small>
+    </p>)}
+  </div>;
+}
+
+function MockPay({b,finish}){
+  const [method,choose]=useState('UPI'),[outcome,scenario]=useState('approved');
+  const [result,setResult]=useState(null),[checking,confirm]=useState(false);
+  const [left,seconds]=useState(90);
+  const {busy,run,error,fail}=useTask();
+  const attempt=useRef(null);
+  const total=b.totalCost*100;
+  useEffect(()=>{
+    if(method!=='QR'||result||checking||busy)return;
+    const end=Date.now()+90000;
+    seconds(90);
+    const timer=setInterval(()=>{
+      const n=Math.max(0,Math.ceil((end-Date.now())/1000));
+      seconds(n);
+      if(!n)clearInterval(timer);
+    },500);
+    return ()=>clearInterval(timer);
+  },[method,result,checking,busy]);
+  function submit(){
+    run(async()=>{
+      const key=attempt.current||(attempt.current=crypto.randomUUID());
+      const record=await request('bookings/'+b._id,{
+        action:'mock-pay',amount:total,startDate:new Date(b.startDate).toISOString(),method,outcome,key
+      },'PUT');
+      const event=record.mockHistory?.find(item=>item.key===key);
+      if(!event)throw Error('Refresh My bookings to check the latest status.');
+      setResult(event);
+    });
+  }
+  function retry(){
+    choose('UPI');confirm(false);setResult(null);scenario('approved');fail('');attempt.current=null;
+  }
+  if(result){
+    const ok=result.outcome==='approved';
+    return <Sheet title={ok?'Demo payment successful':result.outcome==='expired'?'Payment timed out':'Payment declined'} close={finish}>
+      <p role={ok?'status':'alert'}>{ok?'Payment recorded. Rental approval is separate.':'No payment recorded. Try another demo method.'}</p>
+      <dl><div><dt>Method</dt><dd>{result.method}</dd></div><div><dt>Reference</dt><dd>{result.id}</dd></div><div><dt>Demo amount</dt><dd>{mockAmount(result.amount)}</dd></div></dl>
+      <small>{date(result.at)} IST · No real money moved.</small>
+      {!ok&&<button className="rtGo" onClick={retry}>Try again</button>}
+      <button className={ok?'rtGo':''} onClick={finish}>My bookings</button>
+    </Sheet>;
+  }
+  return <Sheet title={checking?'Confirm demo payment':'WheelsOnRoad Pay'} close={finish} busy={busy}>
+    <div className="mpSummary"><small>DEMO ONLY · NO REAL CHARGES</small>
+      <strong>{mockAmount(total)}</strong>{b.vehicleTitle||b.vehicle?.title} · #{b._id.slice(-6).toUpperCase()}
+    </div>
+    {!checking?<><div className="mpMethods" role="group" aria-label="Payment method">
+      {[['UPI',Smartphone],['QR',QrCode],['Card',CreditCard]].map(([name,Icon])=>
+        <button key={name} aria-pressed={name===method} onClick={()=>choose(name)}><Icon size={19}/>{name}</button>)}
+    </div>
+    {method==='Card'?<div className="mpCard"><strong>WOR BANK &nbsp; / &nbsp; TEST CARD</strong>
+      <p>•••• &nbsp; •••• &nbsp; •••• &nbsp; 4242</p>DEMO RIDER</div>:
+      method==='QR'?<div style={{textAlign:'center'}}><img width="164" height="164" src={demoQR} alt="Demo QR containing instructions only"/>
+        <small>{left?'Demo code · '+left+'s left':'Expired · Select another method or refresh'}</small>
+        <p>Use Simulate scan below. This QR contains text only.</p></div>:
+      <div className="mpCard"><strong>Demo UPI account</strong><p>rider@mock</p>WheelsOnRoad simulator</div>}
+    <label>Test outcome<select value={outcome} onChange={e=>scenario(e.target.value)}>
+      <option value="approved">Success</option><option value="declined">Declined</option><option value="expired">Timeout</option>
+    </select></label>
+    <small>Use the sample details shown. No banking app, card details or PIN required.</small>
+    {method==='QR'&&!left?<button className="rtGo" onClick={()=>{choose('UPI');seconds(90)}}>Choose another method</button>:
+    <button className="rtGo" onClick={()=>confirm(true)}>{method==='QR'?'Simulate scan':method==='Card'?'Use test card':'Open demo UPI'}</button>}</>:
+    <>
+      <p>{method} · {outcome==='approved'?'Simulate approval':outcome==='expired'?'Simulate a timeout':'Simulate a decline'}</p>
+      <small>This only updates the booking simulator. No bank will be contacted.</small>
+      {error&&<p role="alert">{error}</p>}
+      <button className="rtGo" disabled={busy} onClick={submit}>{busy?'Processing…':'Simulate payment · '+mockAmount(total)}</button>
+      <button disabled={busy} onClick={retry}>Change method</button>
+    </>}
+    <button disabled={busy} onClick={finish}>Pay later in My bookings</button>
+  </Sheet>;
+}
+
+function MockDesk(){
+  const [rows,save]=useState([]),[query,search]=useState(''),[note,say]=useState('');
+  const {run,busy,error}=useTask();
+  async function load(){
+    const data=await request('bookings/all');
+    save(data.filter(b=>b.mockHistory?.length));
+  }
+  useEffect(()=>{load().catch(()=>say('Could not load demo payments. Refresh to retry.'))},[]);
+  const matches=rows.filter(b=>[b.vehicleTitle,b.user?.email,b._id,...b.mockHistory.map(t=>t.id)].join(' ').toLowerCase().includes(query.toLowerCase()));
+  return <section className="panel" style={{marginBottom:20}}>
+    <h2>WheelsOnRoad Pay · Simulator</h2>
+    <p>UPI, QR and test card transactions are simulated and excluded from income. Manual UPI settings do not affect this checkout.</p>
+    <input aria-label="Search demo transactions" placeholder="Booking, email or reference" value={query} onChange={e=>search(e.target.value)}/>
+    <button onClick={()=>run(async()=>{await load();say('Transactions refreshed.')})} disabled={busy}>Refresh</button>
+    {note&&<p role="status">{note}</p>}{error&&<p role="alert">{error}</p>}
+    {!matches.length&&<p>No matching demo payments.</p>}
+    {matches.map(b=>{
+      const c=b.mockCharge,remaining=c?c.amount-c.refunded:0;
+      return <details key={b._id} style={{padding:'14px 0',borderTop:'1px solid #34363b'}}>
+        <summary style={{cursor:'pointer'}}>{b.vehicleTitle} · {paymentLabel(b)} · #{b._id.slice(-6).toUpperCase()}</summary>
+        <History b={b}/>
+        {remaining>0&&<form key={c.id+c.refunded} onSubmit={e=>{
+          e.preventDefault();
+          const amount=Math.round(Number(e.currentTarget.elements.valueINR.value)*100);
+          if(!window.confirm('Simulate a refund of '+mockAmount(amount)+' on '+c.id+'?'))return;
+          run(async()=>{
+            await request('bookings/'+b._id+'/status',{action:'mock-refund',chargeId:c.id,expectedRefunded:c.refunded,amount,key:crypto.randomUUID()},'PUT');
+            await load();say('Demo refund recorded for '+c.id);
+          });
+        }}>
+          <label>Refund amount (₹) · {mockAmount(remaining)} remaining
+            <input type="number" name="valueINR" required step="0.01" min="0.01" max={remaining/100} defaultValue={remaining/100}/>
+          </label>
+          <button disabled={busy} className="primary">Simulate refund</button>
+        </form>}
+      </details>;
+    })}
+  </section>;
+}
+
 export function GatewayDesk(){
   const mode=useGateway();
   const [rows,setRows]=useState([]),[query,search]=useState(''),[notice,say]=useState('');
@@ -169,6 +296,7 @@ export function GatewayDesk(){
   useEffect(()=>{
     if(mode==='test')load().catch(()=>say('Could not load payments. Refresh the list.'));
   },[mode]);
+  if(mode==='demo')return <MockDesk/>;
   const matches=rows.filter(b=>[b._id,b.gatewayReference,b.vehicleTitle,b.user?.email].join(' ').toLowerCase().includes(query.toLowerCase()));
   return <section className="panel" style={{marginBottom:20}}>
     <h2>Razorpay · Test checkout</h2>
@@ -207,7 +335,7 @@ export function GatewayDesk(){
 }
 
 export function Checkout({vehicle,bookingData:d,onClose,onConfirmed}){
-  const [station,set]=useState(hubs[0][0]),[booking,book]=useState(null),[paid,pay]=useState(false);
+  const [station,set]=useState(hubs[0][0]),[booking,book]=useState(null),[paying,pay]=useState(false);
   const {error,busy,run}=useTask();
   const {fetchMyBookings}=useContext(ApexContext);
   const gateway=useGateway();
@@ -216,10 +344,8 @@ export function Checkout({vehicle,bookingData:d,onClose,onConfirmed}){
     const b=await request('bookings',{vehicleId:vehicle._id,startDate:d.pickup,endDate:d.ret,station,totalCost:total});
     book(b);fetchMyBookings?.();
   }
-  async function demo(){
-    await request('bookings/'+booking._id,{action:'demo-pay'},'PUT');pay(true);fetchMyBookings?.();
-  }
-  return <Sheet title={paid?'Demo payment recorded':booking?'Reservation submitted':'Review your trip'} busy={busy} close={booking?onConfirmed:onClose}>
+  if(paying)return <MockPay b={booking} finish={()=>{fetchMyBookings?.();onConfirmed()}}/>;
+  return <Sheet title={booking?'Reservation submitted':'Review your trip'} busy={busy} close={booking?onConfirmed:onClose}>
     <h3>{vehicle.title}</h3><p>{date(d.pickup)} → {date(d.ret)} IST</p>
     {!booking&&<label>Demo pick-up & return<select value={station} onChange={e=>set(e.target.value)}>{hubs.map(h=><option key={h[0]}>{h[0]}</option>)}</select></label>}
     <Hub name={station}/>
@@ -227,8 +353,8 @@ export function Checkout({vehicle,bookingData:d,onClose,onConfirmed}){
     {booking&&<p role="status">#{booking._id.slice(-6).toUpperCase()} · Awaiting admin approval. Manage this reservation in My bookings.</p>}
     <small>Demo only. No money is collected and no real vehicle is reserved.</small>
     {error&&<p role="alert">{error}</p>}
-    <button disabled={busy} className="rtGo" onClick={()=>paid||(booking&&gateway!=='demo')?onConfirmed():run(booking?demo:reserve)}>{busy?'Please wait…':paid?'Done':booking&&gateway!=='demo'?'Continue to My bookings':booking?'Simulate payment · '+money(total):'Request booking'}</button>
-    {booking&&!paid&&gateway==='demo'&&<button onClick={onConfirmed} disabled={busy}>Pay later in My bookings</button>}
+    <button disabled={busy} className="rtGo" onClick={()=>!booking?run(reserve):gateway==='demo'?pay(true):onConfirmed()}>{busy?'Please wait…':!booking?'Request booking':gateway==='demo'?'Pay with WheelsOnRoad · '+money(total):'Continue to My bookings'}</button>
+    {booking&&gateway==='demo'&&<button onClick={onConfirmed}>Pay later in My bookings</button>}
   </Sheet>;
 }
 export function BookingActions({b,refresh}){
@@ -256,23 +382,24 @@ export function BookingActions({b,refresh}){
     {b.station&&<button onClick={()=>open('map')}><MapPin size={15}/>Pick-up</button>}
     {gateway==='test'&&!b.demoPaidAt&&(editable||b.gatewayMode)&&<TestCheckout b={b} eligible={editable} refresh={refresh}/>}
     {editable&&<>
-      {!b.gatewayMode&&!b.demoPaidAt&&gateway==='demo'&&<button onClick={()=>open('demo-pay')}>Demo payment</button>}
+      {!b.gatewayMode&&!b.demoPaidAt&&gateway==='demo'&&<button onClick={()=>open('demo-pay')}>Pay · UPI, QR or card</button>}
       {!b.gatewayMode&&<button onClick={()=>open('reschedule')}>Reschedule</button>}
       {(!b.gatewayReference||b.paymentStatus==='TEST_REFUNDED')?<button onClick={()=>open('cancel')}>Cancel trip</button>:<small>Contact the desk for refunds before cancellation.</small>}
       {gateway==='offline'&&<small>Payment service unavailable. Reload to retry.</small>}
     </>}
-    {mode&&<Sheet title={title[mode]} busy={busy} close={()=>set('')}>
+    {mode==='demo-pay'?<MockPay b={b} finish={()=>{set('');refresh()}}/>:mode&&<Sheet title={title[mode]} busy={busy} close={()=>set('')}>
       <h3>{b.vehicleTitle||v.title||'Vehicle'} · #{b._id.slice(-6).toUpperCase()}</h3>
       <p>{date(b.startDate)} → {date(b.endDate)} IST</p>
       {mode==='map'?<Hub name={b.station}/>:mode==='invoice'?<>
         <small>Invoice reference · {b._id}</small><p>{b.user?.name} · {b.station||v.locationBranch} · {b.status}</p>
         <Totals total={b.totalCost} deposit={b.securityDeposit} discount={b.discount}/>
+        <History b={b}/>
         {b.gatewayReference&&<p>Razorpay test · {b.gatewayReference} · {b.gatewayMethod} · Refunded {money(b.refundedPaise/100)}</p>}
         <p>{paymentLabel(b)} · Demo document. Not a tax invoice or proof of payment.</p>
         <button className="rtGo" onClick={()=>window.print()}>Print / Save as PDF</button>
       </>:<>
         {reschedule?<><label>New pick-up · IST<input value={start} type="datetime-local" onChange={e=>from(e.target.value)}/></label><label>New return · IST<input value={end} type="datetime-local" onChange={e=>to(e.target.value)}/></label>
-          {valid?<Totals total={total} deposit={v.securityDeposit} discount={discount}/>:<small>Choose future dates up to 31 days apart.</small>}<p>New dates require approval again and reset any simulated payment.</p></>:<p>{mode==='cancel'?'This releases your dates. You cannot undo this cancellation.':'Simulate '+money(b.totalCost)+' without transferring money. Approval is separate.'}</p>}
+          {valid?<Totals total={total} deposit={v.securityDeposit} discount={discount}/>:<small>Choose future dates up to 31 days apart.</small>}<p>New dates require approval again. Any remaining mock balance is refunded.</p></>:<p>{mode==='cancel'?'This releases your dates and refunds any remaining mock balance. You cannot undo this cancellation.':'Simulate '+money(b.totalCost)+' without transferring money. Approval is separate.'}</p>}
         {error&&<p role="alert">{error}</p>}
         <button className="rtGo" disabled={busy||(reschedule&&(!valid||!Number.isFinite(total)))} onClick={submit}>{busy?'Saving…':reschedule?'Request date change':mode==='cancel'?'Yes, cancel trip':'Simulate payment'}</button>
         <button disabled={busy} onClick={()=>set('')}>Go back</button>
@@ -280,7 +407,7 @@ export function BookingActions({b,refresh}){
     </Sheet>}
   </div>;
 }
-export const paymentLabel=b=>b.paymentStatus==='CANCELLED'?'Payment cancelled':b.demoPaidAt?'Demo payment recorded':({TEST_CAPTURED:'Test payment captured',TEST_PARTIAL:'Partially refunded · Test',TEST_REFUNDED:'Refunded · Test',TEST_FAILED:'Test payment failed',PAYMENT_PENDING:'Payment pending',CONFIRMED:'Payment confirmed',FAILED:'Payment failed'}[b.paymentStatus]||'Payment status unavailable');
+export const paymentLabel=b=>mockLabels[b.paymentStatus]||(b.paymentStatus==='CANCELLED'?'Payment cancelled':b.demoPaidAt?'Demo payment recorded':({TEST_CAPTURED:'Test payment captured',TEST_PARTIAL:'Partially refunded · Test',TEST_REFUNDED:'Refunded · Test',TEST_FAILED:'Test payment failed',PAYMENT_PENDING:'Payment pending',CONFIRMED:'Payment confirmed',FAILED:'Payment failed'}[b.paymentStatus]||'Payment status unavailable'));
 
 // Content-based retrieval: compare TF-IDF vectors to a preference centroid.
 export function recommend(fleet,ids){
@@ -369,6 +496,15 @@ function Desk({rows,vehicles,refresh}){
 }
 export {Desk};
 const css=`
+.worSheet .mpSummary{padding:16px;background:#101114;border-radius:15px;line-height:1.6;font-size:14px}
+.worSheet .mpSummary small{color:#ffa16f;font-size:11px;letter-spacing:1.3px;font-weight:700}
+.worSheet .mpSummary strong{display:block;font-size:32px;letter-spacing:-1px}
+.worSheet .mpMethods{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
+.worSheet .mpMethods button{flex-direction:column;border-radius:12px;min-height:68px;padding:10px}
+.worSheet .mpMethods button[aria-pressed=true]{background:#392519;color:#ffae7e;border-color:#ff8448}
+.worSheet .mpCard{padding:18px;border-radius:15px;border:1px solid #55545b;background:linear-gradient(125deg,#30323b,#191921 67%,#533425);font-size:12px;letter-spacing:1px}
+.worSheet .mpCard p{font-size:clamp(15px,4vw,20px);font-weight:700;color:white}
+
 .worSheet{margin:auto;width:min(92vw,490px);padding:24px;border:1px solid #42444a;border-radius:22px;box-sizing:border-box;background:#191a1e;color:#fff;color-scheme:dark;max-height:90dvh;overflow:auto;font:14px/1.48 Inter,Arial,sans-serif;overflow-wrap:anywhere}
 .worSheet::backdrop{background:#050607cc;backdrop-filter:blur(6px)}
 .worSheet *{box-sizing:border-box}
