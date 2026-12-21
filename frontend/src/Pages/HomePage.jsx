@@ -235,7 +235,7 @@ export function FleetPage({onPageChange,onViewVehicle}){
           <button className="navFleet" onClick={()=>{update({saved:false});browse();}}>Fleet</button>
           <button className="how" onClick={()=>help.current.showModal()}>How it works</button>
           <button aria-label={'Saved rides ('+saved.length+')'} aria-pressed={f.saved} onClick={()=>{update({...base,saved:!f.saved});browse();}}><Heart size={18} fill={f.saved?'currentColor':'none'}/><span>Saved</span>{saved.length>0&&<b>{saved.length}</b>}</button>
-          {user?<><button onClick={()=>onPageChange(user.role==='admin'?'admin':'dashboard')}><User size={16}/>{user.role==='admin'?'Admin':'My trips'}</button><button aria-label="Sign out" onClick={logout}><LogOut size={17}/></button></>:
+          {user?<><button className="tripsLink" title="My bookings" aria-label="My bookings" onClick={()=>onPageChange('dashboard')}><CalendarDays size={18}/><span>My bookings</span></button>{user.role==='admin'&&<button onClick={()=>onPageChange('admin')}><User size={16}/>Admin</button>}<button aria-label="Sign out" onClick={logout}><LogOut size={17}/></button></>:
           <button className="sign" onClick={()=>signIn(true)}><User size={17}/> Sign in</button>}
         </nav>
       </header>
@@ -476,8 +476,8 @@ const styles=`
  .wor .hints{margin-bottom:22px}.wor .lead p{max-width:290px;line-height:1.5}
 }
 @media(max-width:660px){
- .wor .bound{width:92%}.wor header{height:64px}.wor header .brand{font-size:18px}.wor .brand svg{width:30px;margin-right:4px}
- .wor nav{gap:4px}.wor nav button{font-size:12px;padding:6px}.wor nav button span,.wor nav .sign svg{display:none}.wor nav .sign{padding:8px 12px}
+ @media(max-width:360px){.wor header .brand svg{display:none}} .wor nav button[aria-label="Sign out"]{padding:4px} .wor .bound{width:92%}.wor header{height:64px}.wor header .brand{font-size:18px}.wor .brand svg{width:30px;margin-right:4px}
+ .wor nav{gap:2px}.wor nav button{font-size:12px;padding:4px;min-height:38px}.wor nav .tripsLink{color:#ff914f}.wor nav button:has(+button[aria-label="Sign out"]) svg:not(.lucide-calendar-days){display:none}.wor nav button span,.wor nav .sign svg{display:none}.wor nav .sign{padding:8px 12px}
  .wor .scene{width:100%;background-image:linear-gradient(180deg,#090a0de6,#090a0db5 38%,transparent 65%,#101113),url(https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=900&q=82);background-position:center 24%}
  .wor .scene.two{background-image:linear-gradient(180deg,#090a0de6,#090a0db5 38%,transparent 65%,#101113),url(https://images.unsplash.com/photo-1558981806-ec527fa84c39?w=900&q=82)}
  .wor .lead{padding:23px 0 164px}.wor h1{font-size:43px;margin:9px 0}.wor .eyebrow{font-size:10px}.wor .lead p{display:none}
