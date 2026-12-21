@@ -235,7 +235,7 @@ export function AdminPage({onPageChange}){
           <button className="primary" onClick={add}><Plus/>Add vehicle</button>
         </div>}
       </div>
-      <nav aria-label="Admin sections">{tabs.map(([label,Icon])=><button key={label} aria-pressed={tab===label} onClick={()=>navigate(label)}><Icon/>{label}</button>)}</nav>
+      <nav className="adminSections" aria-label="Admin sections">{tabs.map(([label,Icon])=><button key={label} aria-pressed={tab===label} onClick={()=>navigate(label)}><Icon aria-hidden="true"/><span>{label}</span></button>)}</nav>
       {notice&&<p className="notice" role="status"><CheckCircle/>{notice}</p>}
       {overview&&<>
         <section className="metrics">{metrics.map(([title,value,Icon,section,status])=>{
@@ -340,9 +340,37 @@ const styles=`
 .worAdmin .primary,.worAdmin button.primary:hover:not(:disabled){background:var(--orange);color:#15120f;border:0;min-height:44px;padding:0 19px}
 .worAdmin button.primary:hover:not(:disabled){background:#ffa46f}
 .worAdmin button[aria-label="Refresh data"],.worAdmin .pager button,.worAdmin .danger,.worAdmin dialog button[aria-label=Close]{width:42px;height:42px;padding:0}
-.worAdmin main nav{border-bottom:1px solid var(--edge);gap:35px;margin:16px 0 24px}
-.worAdmin nav button{border-radius:0;min-height:51px;color:var(--soft);border-bottom:2px solid transparent}
-.worAdmin nav button[aria-pressed=true]{color:var(--orange);border-color:currentColor}
+.worAdmin nav.adminSections{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:6px;
+  margin:24px 0;
+  padding:5px;
+  border:1px solid var(--edge);
+  border-radius:17px;
+  background:#191a1e;
+}
+.worAdmin .adminSections button{
+  position:relative;
+  min-width:0;
+  min-height:48px;
+  padding:0 8px;
+  border:1px solid transparent;
+  border-radius:12px;
+  color:#c2c5ce;
+  gap:10px;
+  font-size:15px;
+  line-height:1.25;
+}
+.worAdmin .adminSections svg{width:19px;height:19px}
+.worAdmin .adminSections button:hover:not(:disabled){background:#25262b;color:white;border-color:transparent}
+.worAdmin .adminSections button[aria-pressed=true],
+.worAdmin .adminSections button[aria-pressed=true]:hover:not(:disabled){
+  background:#39271e;
+  color:#ff985e;
+  border-color:#9c512a;
+}
+.worAdmin .adminSections button:focus-visible{outline:2px solid #ffad7c;outline-offset:1px}
 .worAdmin .panel,.worAdmin dialog{background:#1b1c20;border:1px solid var(--edge);border-radius:19px;padding:21px;min-width:0;color:#fafafa}
 .worAdmin .metrics,.worAdmin .insights{display:grid;gap:16px;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:16px}
 .worAdmin .metrics .panel{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;text-align:left;font-weight:600;align-content:start;position:relative;overflow:hidden}
@@ -438,8 +466,9 @@ const styles=`
 .worAdmin .eyebrow{margin:22px 0 8px;font-size:10px}
 .worAdmin .title{flex-wrap:wrap}.worAdmin .title button{font-size:12px;padding:0 11px;min-height:38px;gap:4px}
 .worAdmin .title .row{gap:5px}.worAdmin h1{font-size:27px}
-.worAdmin main nav{gap:0;justify-content:space-between;margin:12px 0 16px}
-.worAdmin nav button{font-size:12px;flex-direction:column;gap:5px;min-height:60px;padding-inline:4px}
+.worAdmin nav.adminSections{gap:2px;padding:4px;margin:17px 0 16px;border-radius:15px}
+.worAdmin .adminSections button{font-size:clamp(11px,3.1vw,13px);flex-direction:column;gap:6px;min-height:60px;padding:6px 0;border-radius:10px}
+.worAdmin .adminSections svg{width:18px;height:18px}
 .worAdmin .panel,.worAdmin .editor{padding:14px}
 .worAdmin .metrics,.worAdmin .insights{gap:10px;margin-bottom:10px}
 .worAdmin .metrics svg{width:25px;height:25px;padding:4px}
