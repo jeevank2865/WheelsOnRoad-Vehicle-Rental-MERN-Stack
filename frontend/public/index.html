@@ -1,46 +1,93 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <link rel="icon" href="%PUBLIC_URL%/logo.ico" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#000000" />
-    <meta
-      name="description"
-      content="Web site created using create-react-app"
-    />
-    <link rel="apple-touch-icon" href="%PUBLIC_URL%/logo192.png" />
-    <!--
-      manifest.json provides metadata used when your web app is installed on a
-      user's mobile device or desktop. See https://developers.google.com/web/fundamentals/web-app-manifest/
-    -->
-    <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins&display=swap" rel="stylesheet">
-    <!--
-      Notice the use of %PUBLIC_URL% in the tags above.
-      It will be replaced with the URL of the `public` folder during the build.
-      Only files inside the `public` folder can be referenced from the HTML.
-
-      Unlike "/favicon.ico" or "favicon.ico", "%PUBLIC_URL%/favicon.ico" will
-      work correctly both with client-side routing and a non-root public URL.
-      Learn how to configure a non-root public URL by running `npm run build`.
-    -->
-    <title>Cyber Tech</title>
-  </head>
-  <body>
-    <noscript>You need to enable JavaScript to run this app.</noscript>
-    <div id="root"></div>
-    <!--
-      This HTML file is a template.
-      If you open it directly in the browser, you will see an empty page.
-
-      You can add webfonts, meta tags, or analytics to this file.
-      The build step will place the bundled scripts into the <body> tag.
-
-      To begin the development, run `npm start` or `yarn start`.
-      To create a production bundle, use `npm run build` or `yarn build`.
-    -->
-  </body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WheelsOnRoad | Car and bike rentals in Bengaluru</title>
+<meta name="theme-color" content="#101113">
+<meta name="description" content="Explore Bengaluru cars, bikes and scooters, compare rental prices and plan a trip with WheelsOnRoad.">
+<link rel="icon" href="%PUBLIC_URL%/logo.ico">
+<link rel="preconnect" href="https://wheelsonroad-api.onrender.com" crossorigin>
+<link rel="preconnect" href="https://i.ytimg.com">
+<style>
+body{margin:0;background:#101113;font-family:Arial,sans-serif}#bootMessage{color:#fff}
+.worIntro a{text-decoration:none}.worIntro a b{font-size:20px}
+#root .worIntro section{animation:none}
+#bootMessage{display:none;padding:8vh 6vw;font:600 20px Arial}
+html.direct #bootMessage{display:block}
+html.direct #bootIntro{display:none}
+.worIntro,.worIntro *{box-sizing:border-box}
+.worIntro{--accent:#ff7837;position:relative;isolation:isolate;display:flex;flex-direction:column;min-height:100vh;min-height:100svh;background:#101113;color:#fff;font:16px Inter,Arial,sans-serif;padding:0 max(6vw,24px)}
+.worIntro .wiBackdrop,.worIntro .wiBackdrop:after,.worIntro .wiFilm{position:absolute;inset:0;pointer-events:none}
+.worIntro .wiBackdrop{z-index:-1;overflow:hidden;background:radial-gradient(ellipse at 80% 60%,#814127,transparent 62%),#151619}
+.worIntro .wiBackdrop:before{content:"";position:absolute;inset:0;background:url(https://i.ytimg.com/vi/rSqmRfKJEJk/maxresdefault.jpg) center/cover}
+.worIntro .wiBackdrop:after{content:"";background:linear-gradient(90deg,rgba(6,7,9,.89),rgba(6,7,9,.55) 43%,transparent 85%),linear-gradient(0deg,#08090bf5,transparent 40%,#08090b10 70%,#08090bbd)}
+.worIntro .wiFilm{opacity:0;transition:opacity .65s}
+.worIntro .wiFilm.visible{opacity:1}
+.worIntro iframe{position:absolute;border:0;left:50%;top:50%;transform:translate(-50%,-50%);width:max(100vw,177.78vh);height:max(56.25vw,100vh);min-height:100%}
+.worIntro header,.worIntro footer,.worIntro :is(button,a),.worIntro .wiLogo,.worIntro .wiCity{display:flex;align-items:center}
+.worIntro header{min-height:clamp(82px,12vh,108px);justify-content:space-between;border-bottom:1px solid #ffffff35}
+.worIntro .wiLogo{font-size:23px;letter-spacing:-1.15px;font-weight:800}
+.worIntro .wiLogo svg{margin-right:9px}
+.worIntro span,.worIntro em,.worIntro .wiCity svg{color:var(--accent)}
+.worIntro :is(button,a){font:600 14px Inter,Arial,sans-serif;gap:9px;justify-content:center;border:0;min-height:44px;color:inherit;background:transparent;padding:0;cursor:pointer}
+.worIntro :is(button,a):focus-visible{outline:3px solid white;outline-offset:5px}
+.worIntro section{margin:auto 0;padding:clamp(52px,9vh,110px) 0}
+.worIntro .wiCity{gap:9px;text-transform:uppercase;letter-spacing:.18em;font-size:12px;font-weight:700}
+.worIntro h1{margin:24px 0 22px;font:800 clamp(56px,min(8.3vw,13vh),132px)/.98 Inter,Arial,sans-serif;letter-spacing:-.067em}
+.worIntro p{max-width:420px;font-size:clamp(16px,1.3vw,19px);line-height:1.55;color:#e1e2e5;text-wrap:pretty}
+.worIntro .wiExplore{margin-top:32px;gap:32px;background:var(--accent);color:#121214;border-radius:12px;padding:0 24px;min-height:58px;font-size:16px;font-weight:750}
+.worIntro footer{justify-content:space-between;min-height:90px;gap:20px;padding-bottom:env(safe-area-inset-bottom)}
+.worIntro footer button:first-child{width:44px;border-radius:50%;border:1px solid #ffffff66}
+@media(hover:hover){.worIntro :is(button,a):hover{color:var(--accent)}.worIntro .wiExplore:hover{color:#111;background:#ff965f}.worIntro .wiExplore:hover svg{transform:translateX(4px)}}
+@media(max-width:680px){
+.worIntro{padding:0 5.5vw}
+.worIntro .wiLogo{font-size:19px}.worIntro .wiLogo svg{width:32px;margin-right:6px}
+.worIntro .wiSkip{font-size:13px;gap:3px}
+.worIntro .wiBackdrop:after{background:linear-gradient(#08090bc9,transparent 23%,#08090bc9 54%,#08090b 100%)}
+.worIntro section{margin:auto 0 0;padding:24vh 0 26px}
+.worIntro h1{font-size:14vw;margin:18px 0}
+.worIntro .wiExplore{width:100%;justify-content:space-between;margin-top:24px}
+.worIntro footer{min-height:77px;gap:14px}
+}
+@media(max-height:540px){.worIntro header,.worIntro footer{min-height:58px}.worIntro section{padding:18px 0}.worIntro h1{font-size:44px;margin:10px 0}.worIntro .wiExplore{margin-top:14px;min-height:46px}}
+</style>
+<script>
+try {
+  if(location.hash.indexOf('#trip?')===0 || localStorage.getItem('apexlease_token')) document.documentElement.className='direct';
+} catch(e) {}
+window.addEventListener('error',function(event){
+  if(event.target && event.target.tagName==='SCRIPT' && event.target.src.indexOf('/static/js/main.')!==-1){
+    var message=document.getElementById('bootMessage');
+    if(message){
+      message.style.display='block';
+      message.innerHTML='Connection interrupted. <a style="color:#ff7837" href="">Reload page</a>';
+    }
+  }
+},true);
+</script>
+</head>
+<body>
+<div id="root">
+<div id="bootMessage" role="status">Opening WheelsOnRoad…</div>
+<main id="bootIntro" class="worIntro">
+    <div class="wiBackdrop" aria-hidden="true">
+    </div>
+    <header>
+      <div class="wiLogo">
+        <svg width="43" height="30" viewBox="0 0 46 30" aria-hidden="true"><path d="M1 3h8l4 15L22 3h7l2 15L39 3h7L32 28h-7l-2-14-9 14H7Z" fill="#ff782f"/></svg>
+        Wheels<span>On</span>Road
+      </div>
+      <a href="#trip?" class="wiSkip">Skip intro <b aria-hidden="true">»</b></a>
+    </header>
+    <section>
+      <div class="wiCity"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg> Bengaluru, India</div>
+      <h1>Your journey.<br/>Your <em>ride.</em></h1>
+      <p>Rent cars, motorcycles and scooters in Bengaluru. Compare prices and pick your dates.</p>
+      <a href="#trip?" class="wiExplore">Explore the fleet <b aria-hidden="true">→</b></a>
+    </section>
+    <footer></footer></main>
+</div>
+<noscript>Enable JavaScript to browse the fleet.</noscript>
+</body>
 </html>
