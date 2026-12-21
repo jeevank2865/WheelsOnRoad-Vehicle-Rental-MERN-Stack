@@ -1,3 +1,4 @@
+import {Security,Desk,paymentLabel} from '../Components/RentalTools';
 import React,{useState,useEffect,useContext,useRef} from 'react';
 import axios from 'axios';
 import {ApexContext} from '../Context/ApexContext';
@@ -15,7 +16,6 @@ function matchesStatus(b,filter,today){
   if(filter===shifts[2])return b.status==='Active (Rented)'&&dayKey(b.endDate)<today;
   return filter==='All'||b.status===filter;
 }
-const payment={CONFIRMED:'Payment confirmed',PAYMENT_PENDING:'Payment pending',FAILED:'Payment failed',CANCELLED:'Payment cancelled'};
 const types={Superbike:['100–200 cc','Over 200–500 cc','Over 500–1300 cc'],Car:['Everyday','Luxury','Sports']};
 const tabs=[['Overview',LayoutDashboard],['Bookings',CalendarDays],['Fleet',Car],['Payments',Settings]];
 const money=n=>Number.isFinite(n)?'₹'+n.toLocaleString('en-IN'):'—';
@@ -109,7 +109,7 @@ function Editor({vehicle,settings,close,save}){
   return <form onSubmit={submit} className="panel editor">
     <div className="line"><h2>{pay?'Payment settings':vehicle?'Edit vehicle':'Add vehicle'}</h2>{!pay&&<button type="button" disabled={!!busy} onClick={close}>Cancel</button>}</div>
     <fieldset disabled={!!busy}>
-      {pay?<><label className="toggle wide"><input type="checkbox" checked={form.upiEnabled} onChange={e=>change('upiEnabled',e.target.checked)}/>Enable UPI payments</label>
+      {pay?<><label className="toggle wide"><input type="checkbox" checked={form.upiEnabled} onChange={e=>change('upiEnabled',e.target.checked)}/>Save UPI preferences (demo checkout never transfers money)</label>
         {field('upiId','UPI ID',{optional:!form.upiEnabled})}{field('upiName','Merchant name',{optional:!form.upiEnabled})}
         {field('upiDescription','Transaction description',{wide:true,optional:true})}
         {field('paymentInstructions','Payment instructions',{wide:true,area:true,optional:true})}
@@ -225,7 +225,7 @@ export function AdminPage({onPageChange}){
   return <div className="worAdmin"><style>{styles}</style>
     <header><div className="frame line">
       <button className="logo" onClick={home} aria-label="WheelsOnRoad home"><svg viewBox="0 0 46 30" aria-hidden="true"><path d="M1 3h8l4 15L22 3h7l2 15L39 3h7L32 28h-7l-2-14-9 14H7Z" fill="#ff782f"/></svg>Wheels<span>On</span>Road</button>
-      <div className="row links"><button onClick={home}>View site <ArrowUpRight/></button><button aria-label="Sign out" onClick={()=>{logout();home();}}><LogOut/></button></div>
+      <div className="row links"><Security/><button onClick={home}>View site <ArrowUpRight/></button><button aria-label="Sign out" onClick={()=>{logout();home();}}><LogOut/></button></div>
     </div></header>
     <main className="frame">
       <div className="eyebrow">Administration</div>
@@ -249,6 +249,7 @@ export function AdminPage({onPageChange}){
             return <button key={label} className={index===2&&count?'late':''} disabled={!showData} onClick={()=>navigate('Bookings',label)}><span>{label}</span><b>{showData?count:'—'}</b><ChevronRight/></button>;
           })}
         </section>
+        {showData&&<Desk rows={rows} vehicles={vehicles} refresh={fetchVehicles}/>}
         <div className="insights">
           <section className="panel"><div className="line"><h2>Confirmed pick-ups</h2><small>Next 7 days · IST</small></div>
             <div className="bars">{days.map(({day,count},i)=><div key={i}><b>{showData?count:'—'}</b><div className="track"><i style={{height:showData?count/peak*100+'%':0}}/></div><small>{i===0?'Today':fmt(day,{day:'numeric',month:'short'})}</small></div>)}</div>
@@ -283,12 +284,12 @@ export function AdminPage({onPageChange}){
           <>{shown.map(item=>{
             const v=fleet?item:item.vehicle;
             return <article key={item._id} className={fleet?'vehicle':'reservation'}>
-              <div className="row identity"><Photo v={v}/><div><b>{v?.title||'Vehicle unavailable'}</b><small>{fleet?v.category:identify(item)+' · '+person(item)}</small></div></div>
+              <div className="row identity"><Photo v={v}/><div><b>{v?.title||'Vehicle unavailable'}</b><small>{fleet?(v.isAvailable?v.category:'Maintenance'):identify(item)+' · '+person(item)}</small></div></div>
               {fleet?<><div><small>Pick-up branch</small><span className="row"><MapPin/>{v.locationBranch||'—'}</span></div>
                 <div><small>Weekday / weekend</small>{money(v.dailyRate)} / {money(v.weekendSurgeRate)}</div>
                 <div className="row actions"><button onClick={()=>{setEdit(v);window.scrollTo(0,0);}}><Pencil/> Edit</button><button aria-label={'Delete '+v.title} className="danger" onClick={()=>openAction({remove:v})}><Trash2/></button></div></>:
                 <><div><small>Pick-up / return</small>{fmt(item.startDate)} → {fmt(item.endDate)}</div>
-                <div><b>{money(item.totalCost)}</b><small className={item.paymentStatus==='CONFIRMED'?'good':'muted'}>{payment[item.paymentStatus]||'Payment unknown'}</small></div>
+                <div><b>{money(item.totalCost)}</b><small className={item.paymentStatus==='CONFIRMED'?'good':'muted'}>{paymentLabel(item)}</small></div>
                 <div className="line actions"><span className="pill" data-state={matchesStatus(item,shifts[2],today)?'Cancelled':item.status}>{matchesStatus(item,shifts[2],today)?'Overdue':item.status}</span>
                   <button aria-label={'Review '+identify(item)} onClick={()=>openAction({booking:item,status:item.status})}>Review <ChevronRight/></button></div></>}
             </article>;
@@ -306,10 +307,10 @@ export function AdminPage({onPageChange}){
 }
 function BookingReview({booking:b,status,change,saving}){
   return <>
-    <div className="row identity"><Photo v={b.vehicle}/><div><b>{b.vehicle?.title||'Vehicle unavailable'}</b><small>{b.vehicle?.locationBranch}</small></div></div>
+    <div className="row identity"><Photo v={b.vehicle}/><div><b>{b.vehicle?.title||'Vehicle unavailable'}</b><small>{b.station||b.vehicle?.locationBranch}</small></div></div>
     <p>{person(b)}<small>{b.user?.email}</small></p>
     <p>{fmt(b.startDate)} → {fmt(b.endDate)} · {b.totalDays} {b.totalDays===1?'day':'days'}</p>
-    <dl>{[['Rental charge',money(charge(b))],['Security deposit',money(b.securityDeposit)],['Booking total',money(b.totalCost)],['Payment',payment[b.paymentStatus]||'Unknown']].map(([label,value])=><div className="line" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    <dl>{[['Rental charge',money(charge(b))],['Security deposit',money(b.securityDeposit)],['Booking total',money(b.totalCost)],['Payment',paymentLabel(b)]].map(([label,value])=><div className="line" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     <label>Booking status<select disabled={saving} value={status} onChange={e=>change(e.target.value)}>{statuses.map(s=><option key={s}>{s}</option>)}</select></label>
     <small>Changing booking status does not confirm or refund a payment.</small>
   </>;
