@@ -10,7 +10,6 @@ export function BusinessIntroPage({ onExploreWheelsOnRoad }) {
   const [started, setStarted] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
-  const [progress, setProgress] = useState(0);
 
   useEffect(() => {
     const host = mount.current;
@@ -63,16 +62,6 @@ export function BusinessIntroPage({ onExploreWheelsOnRoad }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (!playing) return;
-    const timer = setInterval(() => {
-      const video = player.current;
-      const duration = video?.getDuration();
-      if (duration) setProgress(Math.min(1, video.getCurrentTime() / duration));
-    }, 500);
-    return () => clearInterval(timer);
-  }, [playing]);
-
   function toggleSound() {
     const video = player.current;
     if (muted) {
@@ -106,7 +95,6 @@ export function BusinessIntroPage({ onExploreWheelsOnRoad }) {
         <button aria-label={playing ? "Pause video" : "Play video"} onClick={() => playing ? player.current.pauseVideo() : player.current.playVideo()}>
           {playing ? <Pause size={17} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}
         </button>
-        <div className="wiTrack" aria-hidden="true"><i style={{transform:"scaleX("+progress+")"}}/></div>
         <button onClick={toggleSound} aria-label={muted ? "Unmute video" : "Mute video"}>
           {muted ? <VolumeX size={19}/> : <Volume2 size={19}/>} Sound {muted ? "off" : "on"}
         </button>
@@ -137,10 +125,8 @@ const styles = `
 .worIntro h1{margin:24px 0 22px;font:800 clamp(56px,min(8.3vw,13vh),132px)/.98 Inter,Arial,sans-serif;letter-spacing:-.067em}
 .worIntro p{max-width:420px;font-size:clamp(16px,1.3vw,19px);line-height:1.55;color:#e1e2e5;text-wrap:pretty}
 .worIntro .wiExplore{margin-top:32px;gap:32px;background:var(--accent);color:#121214;border-radius:12px;padding:0 24px;min-height:58px;font-size:16px;font-weight:750}
-.worIntro footer{min-height:90px;gap:20px;padding-bottom:env(safe-area-inset-bottom)}
+.worIntro footer{justify-content:space-between;min-height:90px;gap:20px;padding-bottom:env(safe-area-inset-bottom)}
 .worIntro footer button:first-child{width:44px;border-radius:50%;border:1px solid #ffffff66}
-.worIntro .wiTrack{height:3px;background:#ffffff42;flex:1;border-radius:3px;overflow:hidden}
-.worIntro i{display:block;height:100%;background:var(--accent);transform-origin:left;transition:transform .5s linear}
 @media(hover:hover){.worIntro button:hover{color:var(--accent)}.worIntro .wiExplore:hover{color:#111;background:#ff965f}.worIntro .wiExplore:hover svg{transform:translateX(4px)}}
 @media(prefers-reduced-motion:no-preference){.worIntro section{animation:wiEnter .6s ease-out}.worIntro button,.worIntro svg{transition:all .2s ease}@keyframes wiEnter{from{opacity:0;transform:translateY(12px)}}}
 @media(max-width:680px){
