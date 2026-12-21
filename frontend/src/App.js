@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ApexProvider } from "./Context/ApexContext";
+import { ApexProvider, ApexContext } from "./Context/ApexContext";
 
 import FleetPage from "./Pages/HomePage";
 import { DashboardPage } from "./Pages/DashboardPage";
@@ -7,8 +7,14 @@ import { AdminPage } from "./Pages/AdminPage";
 import { VehicleDetails } from "./Pages/VehicleDetails";
 import "./index.css";
 
-const AppRoutes = () => {
-  const [activePage, setActivePage] = useState("fleet");
+export const AppRoutes = () => {
+  const {user}=React.useContext(ApexContext);
+  const admin=user?.role==="admin";
+  return <Workspace key={admin?"admin":"public"} admin={admin}/>;
+};
+
+const Workspace = ({admin}) => {
+  const [activePage, setActivePage] = useState(admin?"admin":"fleet");
   const [selectedVehicleId, setSelectedVehicleId] = useState(null);
 
 
@@ -42,11 +48,11 @@ const AppRoutes = () => {
     );
   }
 
-  if (activePage === "dashboard") {
+  if (!admin && activePage === "dashboard") {
     return <DashboardPage onPageChange={handlePageChange} />;
   }
 
-  if (activePage === "admin") {
+  if (admin && (activePage === "admin" || activePage === "dashboard")) {
     return <AdminPage onPageChange={handlePageChange} />;
   }
 
