@@ -107,9 +107,9 @@ function Editor({vehicle,settings,close,save}){
     finally{setBusy('');}
   }
   return <form onSubmit={submit} className="panel editor">
-    <div className="line"><h2>{pay?'Payment settings':vehicle?'Edit vehicle':'Add vehicle'}</h2>{!pay&&<button type="button" disabled={!!busy} onClick={close}>Cancel</button>}</div>
+    <div className="line"><h2>{pay?'Manual UPI details':vehicle?'Edit vehicle':'Add vehicle'}</h2>{!pay&&<button type="button" disabled={!!busy} onClick={close}>Cancel</button>}</div>
     <fieldset disabled={!!busy}>
-      {pay?<><label className="toggle wide"><input type="checkbox" checked={form.upiEnabled} onChange={e=>change('upiEnabled',e.target.checked)}/>Save UPI preferences (demo checkout never transfers money)</label>
+      {pay?<><label className="toggle wide"><input type="checkbox" checked={form.upiEnabled} onChange={e=>change('upiEnabled',e.target.checked)}/>Enable saved UPI preferences</label>
         {field('upiId','UPI ID',{optional:!form.upiEnabled})}{field('upiName','Merchant name',{optional:!form.upiEnabled})}
         {field('upiDescription','Transaction description',{wide:true,optional:true})}
         {field('paymentInstructions','Payment instructions',{wide:true,area:true,optional:true})}
@@ -262,11 +262,11 @@ export function AdminPage({onPageChange}){
         </div>
       </>}
       {payments&&<GatewayDesk/>}
-      {payments?(busy?<p role="status">Loading payment settings…</p>:error?failure:settings&&<Editor settings={settings} save={async body=>{
+      {payments?<details className="manualPayment"><summary>Manual UPI settings</summary><p>Saved separately from simulator transactions.</p>{busy?<p role="status">Loading payment settings…</p>:error?failure:settings&&<Editor settings={settings} save={async body=>{
         const res=await axios.put(api+'payment-settings',body,auth());
         if(!res.data.success)throw Error();
         setSettings(res.data.settings||body);setNotice('Payment settings saved.');window.scrollTo(0,0);
-      }}/>):edit?<Editor vehicle={edit._id?edit:null} close={()=>setEdit(null)} save={async body=>{
+      }}/>}</details>:edit?<Editor vehicle={edit._id?edit:null} close={()=>setEdit(null)} save={async body=>{
         if(edit._id)await updateVehicle(edit._id,body);else await addVehicle(body);
         setEdit(null);setNotice(edit._id?'Vehicle updated.':'Vehicle added.');window.scrollTo(0,0);
       }}/>:<section className="panel records">
@@ -318,6 +318,29 @@ function BookingReview({booking:b,status,change,saving}){
 }
 
 const styles=`
+.worAdmin .manualPayment{margin:16px 0 32px;padding:16px 20px;border:1px solid #393b42;border-radius:16px;background:#191a1d}
+.worAdmin .manualPayment summary{cursor:pointer;font-weight:650}
+.worAdmin .manualPayment>p{margin:12px 0;color:#b9bbc2}
+.worAdmin .manualPayment .editor{max-width:none;margin-top:16px}
+.worAdmin .payDesk{display:grid;gap:16px}
+.worAdmin .payDesk h2,.worAdmin .payDesk p,.worAdmin .payDesk h3{margin:0}
+.worAdmin .payDesk header.payIntro{position:static;display:block;height:auto;background:transparent;border:0;padding:0}
+.worAdmin .payDesk .payIntro p{margin-top:6px;color:#b9bbc2}
+.worAdmin .payTools,.worAdmin .payRefund{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+.worAdmin .payTools label,.worAdmin .payRefund label{display:grid;gap:6px;font-weight:600;min-width:0}
+.worAdmin .payTools label{flex:1 1 200px}
+.worAdmin .payDesk input{box-sizing:border-box;width:100%;min-height:44px;padding:9px 12px;background:#111215;color:white;border:1px solid #51545d;border-radius:10px;font:inherit}
+.worAdmin .payRecord{border:1px solid #404149;border-radius:14px;background:#151619;overflow:hidden}
+.worAdmin .payRecord summary{padding:16px;cursor:pointer;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.worAdmin .payRecord summary:after{content:'＋';color:#ff9a63}.worAdmin .payRecord[open] summary:after{content:'−'}
+.worAdmin .payRecord summary strong{flex:1 1 120px}.worAdmin .payRecord small{display:block;color:#b8bbc3;font-size:13px}
+.worAdmin .payStatus{border-radius:16px;background:#292b32;color:#f0e4dc;padding:4px 10px;font-size:13px}
+.worAdmin .payBody{display:grid;gap:14px;padding:15px;border-top:1px solid #393a40}
+.worAdmin .payEvent{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;padding:12px 0;border-bottom:1px solid #393a40}
+.worAdmin .payEvent code{font-size:13px;overflow-wrap:anywhere}.worAdmin .payEvent time{color:#b8bbc3;font-size:13px;text-align:right}
+.worAdmin .payRefund label{flex:1 1 160px}.worAdmin .payRefund input{max-width:260px}
+@media(max-width:560px){.worAdmin .payEvent{grid-template-columns:1fr}.worAdmin .payEvent time{text-align:left}.worAdmin .payRefund label,.worAdmin .payRefund input{width:100%;max-width:none}.worAdmin .payRefund button{width:100%}}
+
 .worAdmin{--orange:#ff803e;--edge:#34363b;--soft:#b0b4be;color-scheme:dark;background:#101113;color:#fafafa;font:14px/1.48 Inter,Arial,sans-serif;min-height:100vh;padding-bottom:55px}
 .worAdmin *{box-sizing:border-box}
 .worAdmin .frame{width:min(89%,1220px);margin:auto}
