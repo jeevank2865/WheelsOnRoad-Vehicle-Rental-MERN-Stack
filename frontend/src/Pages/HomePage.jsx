@@ -130,7 +130,8 @@ export function FleetPage({onPageChange,onViewVehicle}){
   const {user,logout,vehicles,loading,lockedVehicles,fetchVehicles}=useContext(ApexContext);
   const [[start,end],dates]=useState(initial);
   const [refresh,recheck]=useState(0);
-  const [f,filters]=useState(previousFilters);
+  const admin=user?.role==='admin';
+  const [f,filters]=useState(()=>admin?{...base}:previousFilters);
   const [saved,save]=useState(savedIds);
   const [ids,compare]=useState(()=>cleanIds(params().get('compare')).slice(0,3));
   const [focus,pin]=useState('');
@@ -158,7 +159,7 @@ export function FleetPage({onPageChange,onViewVehicle}){
     return window.location.origin+window.location.pathname+'#trip?'+q;
   };
   const address=url();
-  useEffect(()=>{previousFilters=f;},[f]);
+  useEffect(()=>{if(!admin)previousFilters=f;},[f,admin]);
   useEffect(()=>{
     window.history.replaceState(null,'',address);
     // Keep the short URL in sync without adding a history entry per edit.
@@ -232,11 +233,13 @@ export function FleetPage({onPageChange,onViewVehicle}){
           Wheels<span>On</span>Road
         </button>
         <nav>
+          {admin?<><button className="sign" onClick={()=>onPageChange('admin')}>Back to admin</button><button aria-label="Sign out" onClick={logout}><LogOut size={17}/></button></>:<>
           <button className="navFleet" onClick={()=>{update({saved:false});browse();}}>Fleet</button>
           <button className="how" onClick={()=>help.current.showModal()}>How it works</button>
           <button aria-label={'Saved rides ('+saved.length+')'} aria-pressed={f.saved} onClick={()=>{update({...base,saved:!f.saved});browse();}}><Heart size={18} fill={f.saved?'currentColor':'none'}/><span>Saved</span>{saved.length>0&&<b>{saved.length}</b>}</button>
-          {user?<><button className="tripsLink" title="My bookings" aria-label="My bookings" onClick={()=>onPageChange('dashboard')}><CalendarDays size={18}/><span>My bookings</span></button>{user.role==='admin'&&<button onClick={()=>onPageChange('admin')}><User size={16}/>Admin</button>}<button aria-label="Sign out" onClick={logout}><LogOut size={17}/></button></>:
+          {user?<><button className="tripsLink" title="My bookings" aria-label="My bookings" onClick={()=>onPageChange('dashboard')}><CalendarDays size={18}/><span>My bookings</span></button><button aria-label="Sign out" onClick={logout}><LogOut size={17}/></button></>:
           <button className="sign" onClick={()=>signIn(true)}><User size={17}/> Sign in</button>}
+          </>}
         </nav>
       </header>
       <div className={'scene '+(f.type==='Superbike'?'two':'')}/>
@@ -259,14 +262,14 @@ export function FleetPage({onPageChange,onViewVehicle}){
         <button onClick={weekend}>Next weekend <ArrowUpRight size={15}/></button></div>
       {!ok&&<p role="alert">Choose a trip of 1–31 days starting tomorrow or later, within one year.</p>}
       {error&&<div className="line panel" role="alert">Live quotes unavailable. Showing weekday rates.<button onClick={()=>recheck(n=>n+1)}>Retry</button></div>}
-      <dialog ref={help} aria-label="How it works">
+      {!admin&&<dialog ref={help} aria-label="How it works">
         <div className="line"><h2>How it works</h2><button aria-label="Close guide" onClick={()=>help.current.close()}><X/></button></div>
         <h3>1. Choose your dates</h3><p>Rentals start and end in Bengaluru. Use the price calendar on any ride to compare seven pickup dates.</p>
         <h3>2. Make a shortlist</h3><p>Save favourites on this browser, or compare up to three vehicles and share your selection with a link.</p>
         <h3>3. Check your total</h3><p>Rental prices include weekend charges. The refundable deposit is listed separately. Open vehicle details to confirm availability before booking.</p>
         <p>This is a portfolio demo. No payments are collected.</p>
         <button className="go" onClick={()=>{help.current.close();browse();}}>Explore fleet <ArrowRight size={16}/></button>
-      </dialog>
+      </dialog>}
       <dialog className="calendar" ref={chart} aria-label="Price calendar">
         <div className="line"><span className="eyebrow">Price calendar</span><button aria-label="Close calendar" onClick={()=>chart.current.close()}><X/></button></div>
         <h2>{featured?.title}</h2>
@@ -298,7 +301,7 @@ export function FleetPage({onPageChange,onViewVehicle}){
       </dialog>
       <section className="results" ref={results}>
         <div className="line heading"><h2>{f.saved?'Saved rides':'Explore the fleet'} <small aria-live="polite">{loading?'…':list.length}</small></h2>
-        <button className="help" onClick={()=>help.current.showModal()}><Info size={15}/> How it works</button></div>
+        {!admin&&<button className="help" onClick={()=>help.current.showModal()}><Info size={15}/> How it works</button>}</div>
         <div className="line tools">
           <div className="chips tabs">{['All','Car','Superbike'].map(t=><button key={t} aria-pressed={f.type===t} onClick={()=>update({type:t,group:'',style:''})}>{t==='Superbike'?<><Bike size={18}/>Bikes</>:t==='Car'?<><Car size={18}/>Cars</>:<><LayoutGrid size={16}/>All</>}</button>)}</div>
           <div className="chips utility">
@@ -328,7 +331,7 @@ export function FleetPage({onPageChange,onViewVehicle}){
         return <article key={id}>
           <button className="picture" aria-label={'Open '+v.title} onClick={()=>open(v)}><Picture v={v}/></button>
           <span className={'status '+(flag(v)==='Available'?'ready':'')}>{flag(v)}</span>
-          <button className="heart" aria-label={'Save '+v.title} aria-pressed={liked} onClick={()=>heart(id)}><Heart fill={liked?'currentColor':'none'} size={19}/></button>
+          {!admin&&<button className="heart" aria-label={'Save '+v.title} aria-pressed={liked} onClick={()=>heart(id)}><Heart fill={liked?'currentColor':'none'} size={19}/></button>}
           <div className="body">
             <span className="kind">{v.vehicleType==='Car'?<Car size={15}/>:<Bike size={15}/>}{v.vehicleType==='Superbike'?ridingStyle(v)+' · ':''}{v.category}</span>
             <h2>{v.title}</h2><p>{[v.engineCC&&v.engineCC+' cc',v.powerHP&&v.powerHP+' hp',v.transmission,v.fuelType].filter(Boolean).join(' · ')}</p>
