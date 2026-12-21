@@ -128,7 +128,7 @@ function registerOperations(app){
   }));
   app.use(['/api/bookings','/api/operations','/api/payments'],(req,res,next)=>{res.set('Cache-Control','no-store');next()});
   const report=all=>handle(async(req,res)=>{
-    const data=await Booking.find(all?{}:{user:req.user._id}).select('-razorpaySignature -razorpayOrderId -razorpayPaymentId').populate('vehicle','title brand images category vehicleType locationBranch dailyRate weekendSurgeRate securityDeposit').populate('user','email name').sort({createdAt:-1}).lean();
+    const data=await Booking.find(all?{}:{user:req.user._id}).select('-razorpaySignature -razorpayOrderId -razorpayPaymentId -checkoutLock -checkoutUntil -refundHistory -refundRequest.by -refundRequest.id').populate('vehicle','title brand images category vehicleType locationBranch dailyRate weekendSurgeRate securityDeposit').populate('user','email name').sort({createdAt:-1}).lean();
     res.json(data);
   });
   app.get('/api/bookings/mybookings',protect,report(false));
@@ -154,6 +154,9 @@ function registerOperations(app){
       const b=await bookings.findOne(query,{session});
       const {action,status}=req.body;
       let patch={updatedAt:new Date()};
+      if (b.checkoutUntil>new Date()) deny(409,'Checkout is starting. Try again shortly.');
+      if (b.gatewayMode && !asAdmin && action!=='cancel') deny(409,'An order already exists. Cancel and rebook to change dates.');
+      if (b.gatewayReference && !asAdmin && b.paymentStatus!=='TEST_REFUNDED') deny(409,'Contact the rental desk for a refund first.');
       if(asAdmin){
         if(!['Pending Approval','Confirmed','Active (Rented)','Completed','Cancelled'].includes(status))deny(400,'Choose a booking status.');
         if(status!=='Cancelled'&&['Cancelled','Completed'].includes(b.status))await check(v,b,b._id,session);
@@ -173,7 +176,7 @@ function registerOperations(app){
           patch.demoPaidAt=new Date();
         }else deny(400,'Choose an action.');
       }
-      if(patch.status==='Cancelled'&&b.paymentStatus!=='CONFIRMED')patch.paymentStatus='CANCELLED';
+      if(patch.status==='Cancelled'&&!b.gatewayReference&&b.paymentStatus!=='CONFIRMED')patch.paymentStatus='CANCELLED';
       if(b.status==='Cancelled'&&patch.status!=='Cancelled'&&b.paymentStatus==='CANCELLED')patch.paymentStatus='PAYMENT_PENDING';
       return bookings.findOneAndUpdate(query,{$set:patch},{session,returnDocument:'after',includeResultMetadata:false,projection:{_id:1,status:1,totalCost:1,demoPaidAt:1}});
     });

@@ -1,4 +1,4 @@
-import {Security,Desk,paymentLabel} from '../Components/RentalTools';
+import {Security,Desk,paymentLabel,GatewayDesk} from '../Components/RentalTools';
 import React,{useState,useEffect,useContext,useRef} from 'react';
 import axios from 'axios';
 import {ApexContext} from '../Context/ApexContext';
@@ -261,6 +261,7 @@ export function AdminPage({onPageChange}){
           </section>
         </div>
       </>}
+      {payments&&<GatewayDesk/>}
       {payments?(busy?<p role="status">Loading payment settings…</p>:error?failure:settings&&<Editor settings={settings} save={async body=>{
         const res=await axios.put(api+'payment-settings',body,auth());
         if(!res.data.success)throw Error();

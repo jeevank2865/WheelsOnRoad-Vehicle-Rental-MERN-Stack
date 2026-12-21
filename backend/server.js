@@ -25,6 +25,7 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization', 'auth-token'],
   credentials: true
 }));
+app.post('/api/payments/webhook', express.raw({type:'application/json',limit:'256kb'}), require('./src/controllers/paymentController').webhook);
 app.use(express.json());
 
 // Inject Socket.io into request handlers
@@ -80,7 +81,7 @@ registerCatalog(app);
 app.use('/api/vehicles', require('./src/routes/vehicleRoutes'));
 
 app.use('/api/payment-settings', require('./src/routes/paymentSettingsRoutes'));
-app.use('/api/payments',(req,res)=>res.status(409).json({message:'Only demo checkout is enabled.'}));
+app.use('/api/payments',require('./src/routes/paymentRoutes'));
 
 app.get('/', (req, res) => {
   res.send('ApexLease Superbike & Car Rental API Backend Server Active');

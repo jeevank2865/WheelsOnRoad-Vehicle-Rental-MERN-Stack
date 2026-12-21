@@ -93,10 +93,124 @@ function Hub({name}){
 function Totals({total,deposit,discount}){
   return <dl>{[['Rental before discount',total-deposit+(discount||0)],...(discount?[['Weekly savings',-discount]]:[]),['Refundable deposit',deposit],['Booking total',total]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{money(v)}</dd></div>)}</dl>;
 }
+let checkoutLibrary;
+function loadCheckout(){
+  if(window.Razorpay)return Promise.resolve();
+  if(!checkoutLibrary)checkoutLibrary=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    const failed=()=>{clearTimeout(timer);script.remove();checkoutLibrary=null;reject(Error('Checkout could not load. Check your connection and retry.'))};
+    const timer=setTimeout(failed,15000);
+    script.src='https://checkout.razorpay.com/v1/checkout.js';
+    script.onload=()=>{clearTimeout(timer);if(window.Razorpay)resolve();else failed()};
+    script.onerror=failed;
+    document.head.appendChild(script);
+  });
+  return checkoutLibrary;
+}
+let settings;
+function useGateway(){
+  const [gateway,set]=useState('loading');
+  useEffect(()=>{
+    let mounted=true;
+    if(!settings)settings=request('payments/config').catch(()=>{settings=null;return {mode:'offline'}});
+    settings.then(data=>{if(mounted)set(data.mode)});
+    return ()=>{mounted=false};
+  },[]);
+  return gateway;
+}
+function TestCheckout({b,refresh,eligible}){
+  const {run,busy,error}=useTask();
+  const [notice,say]=useState('');
+  const [started,start]=useState(Boolean(b.gatewayMode));
+  const sync=()=>run(async()=>{
+    const state=await request('payments/sync',{bookingId:b._id});
+    say(paymentLabel(state));refresh();
+  });
+  const pay=()=>run(async()=>{
+    say('');
+    await loadCheckout();
+    const order=await request('payments/create-order',{bookingId:b._id});
+    start(true);
+    if(order.mode!=='test'||!order.key.startsWith('rzp_test_')||order.amount!==b.totalCost*100)
+      throw Error('Review your updated booking before paying.');
+    const response=await new Promise((resolve,reject)=>{
+      const checkout=new window.Razorpay({
+        key:order.key,order_id:order.order,amount:order.amount,currency:'INR',
+        name:'WheelsOnRoad',description:'Test booking · '+b._id.slice(-6),
+        theme:{color:'#df622a'},retry:{enabled:true},
+        handler:resolve,modal:{ondismiss:()=>resolve(null)}
+      });
+      checkout.on('payment.failed',()=>say('Payment attempt failed. Retry in checkout or check status here.'));
+      checkout.open();
+    });
+    if(!response){say('Checkout closed. Check status before retrying.');refresh();return;}
+    try{
+      const state=await request('payments/verify',{bookingId:b._id,...response});
+      say(state.reference?paymentLabel(state):'Awaiting capture. Check status again shortly.');
+    }catch{
+      say('Verification pending. Check status before retrying.');
+    }finally{refresh()}
+  });
+  return <>
+    {eligible&&!b.gatewayReference&&<button disabled={busy} onClick={pay}>Razorpay test · {money(b.totalCost)}</button>}
+    {started&&<button disabled={busy} onClick={sync}>Check payment status</button>}
+    <small style={{flexBasis:'100%'}}>{b.gatewayReference?
+      b.gatewayReference+' · '+b.gatewayMethod+' · Refunded '+money((b.refundedPaise||0)/100):
+      'Test only · UPI apps, QR and cards depend on device and account. Starting checkout locks date changes.'}</small>
+    {notice&&<small role="status">{notice}</small>}
+    {error&&<small role="alert">{error}</small>}
+  </>;
+}
+export function GatewayDesk(){
+  const mode=useGateway();
+  const [rows,setRows]=useState([]),[query,search]=useState(''),[notice,say]=useState('');
+  const {run,busy,error}=useTask();
+  const load=async()=>setRows((await request('bookings/all')).filter(b=>b.gatewayMode==='test'));
+  useEffect(()=>{
+    if(mode==='test')load().catch(()=>say('Could not load payments. Refresh the list.'));
+  },[mode]);
+  const matches=rows.filter(b=>[b._id,b.gatewayReference,b.vehicleTitle,b.user?.email].join(' ').toLowerCase().includes(query.toLowerCase()));
+  return <section className="panel" style={{marginBottom:20}}>
+    <h2>Razorpay · Test checkout</h2>
+    <p>{mode==='test'?'Test payments only. No money moves.':mode==='demo'?'Not connected. Demo checkout is active.':mode==='loading'?'Checking connection…':'Connection unavailable.'}</p>
+    <p>UPI apps · UPI QR · Debit and credit cards</p>
+    {mode==='demo'&&<details><summary>Connect a test account</summary>
+      <p>Set RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and a separate RAZORPAY_WEBHOOK_SECRET on the backend. Use test credentials only and enable automatic capture.</p>
+      <p style={{overflowWrap:'anywhere'}}>Webhook · {root}payments/webhook</p>
+      <p>Subscribe to payment.captured, payment.failed, refund.processed and refund.failed. The manual UPI preferences below do not configure Razorpay.</p>
+    </details>}
+    {mode==='test'&&<>
+      <input aria-label="Search test transactions" placeholder="Booking, reference or email" value={query} onChange={e=>search(e.target.value)}/>
+      <button disabled={busy} onClick={()=>run(load)}>Refresh transactions</button>
+      {!matches.length&&<p>No matching test orders.</p>}
+      {matches.map(b=><div key={b._id} style={{padding:'14px 0',borderTop:'1px solid #34363b'}}>
+        <b>{b.vehicleTitle} · {money(b.totalCost)} · {paymentLabel(b)}</b>
+        <p>#{b._id} · {b.status} · {b.gatewayReference||'No capture'} · Refunded {money((b.refundedPaise||0)/100)}</p>
+        <button disabled={busy} onClick={()=>run(async()=>{const result=await request('payments/sync',{bookingId:b._id});say(paymentLabel(result));await load()})}>Sync status</button>
+        {['TEST_CAPTURED','TEST_PARTIAL'].includes(b.paymentStatus)&&<form key={b.refundedPaise} onSubmit={e=>{
+          e.preventDefault();
+          const amount=Math.round(Number(e.currentTarget.elements.refundAmount.value)*100);
+          if(!window.confirm('Request a test refund of '+money(amount/100)+' for '+b.gatewayReference+'?'))return;
+          run(async()=>{
+            await request('payments/refund',{bookingId:b._id,amount,expectedRefunded:b.refundedPaise});
+            say('Refund requested. Sync status to confirm processing.');await load();
+          });
+        }}>
+          <label>Test refund (₹)<input name="refundAmount" type="number" required min="1" max={(b.gatewayAmount-b.refundedPaise)/100} step="0.01" readOnly={!!b.refundRequest}
+            defaultValue={(b.refundRequest?.amount??(b.gatewayAmount-b.refundedPaise))/100}/></label>
+          <button disabled={busy} className="primary">{b.refundRequest?'Retry pending refund':'Request refund'}</button>
+        </form>}
+      </div>)}
+    </>}
+    {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+  </section>;
+}
+
 export function Checkout({vehicle,bookingData:d,onClose,onConfirmed}){
   const [station,set]=useState(hubs[0][0]),[booking,book]=useState(null),[paid,pay]=useState(false);
   const {error,busy,run}=useTask();
   const {fetchMyBookings}=useContext(ApexContext);
+  const gateway=useGateway();
   const total=d.breakdown.totalRental+d.deposit;
   async function reserve(){
     const b=await request('bookings',{vehicleId:vehicle._id,startDate:d.pickup,endDate:d.ret,station,totalCost:total});
@@ -113,14 +227,15 @@ export function Checkout({vehicle,bookingData:d,onClose,onConfirmed}){
     {booking&&<p role="status">#{booking._id.slice(-6).toUpperCase()} · Awaiting admin approval. Manage this reservation in My bookings.</p>}
     <small>Demo only. No money is collected and no real vehicle is reserved.</small>
     {error&&<p role="alert">{error}</p>}
-    <button disabled={busy} className="rtGo" onClick={()=>paid?onConfirmed():run(booking?demo:reserve)}>{busy?'Please wait…':paid?'Done':booking?'Simulate payment · '+money(total):'Request booking'}</button>
-    {booking&&!paid&&<button onClick={onConfirmed} disabled={busy}>Pay later in My bookings</button>}
+    <button disabled={busy} className="rtGo" onClick={()=>paid||(booking&&gateway!=='demo')?onConfirmed():run(booking?demo:reserve)}>{busy?'Please wait…':paid?'Done':booking&&gateway!=='demo'?'Continue to My bookings':booking?'Simulate payment · '+money(total):'Request booking'}</button>
+    {booking&&!paid&&gateway==='demo'&&<button onClick={onConfirmed} disabled={busy}>Pay later in My bookings</button>}
   </Sheet>;
 }
 export function BookingActions({b,refresh}){
   const [mode,set]=useState(''),[start,from]=useState(local(b.startDate)),[end,to]=useState(local(b.endDate));
   const {error,busy,run,fail}=useTask();
   const v=b.vehicle||{};
+  const gateway=useGateway();
   const editable=v._id&&['Confirmed','Pending Approval'].includes(b.status)&&Date.parse(b.startDate)>Date.now()&&b.paymentStatus!=='CONFIRMED';
   const a=Date.parse(start+':00+05:30'),z=Date.parse(end+':00+05:30');
   const days=Math.ceil((z-a)/86400000);
@@ -139,13 +254,20 @@ export function BookingActions({b,refresh}){
     <style>{css}</style>
     <button onClick={()=>open('invoice')}><FileText size={15}/>Invoice</button>
     {b.station&&<button onClick={()=>open('map')}><MapPin size={15}/>Pick-up</button>}
-    {editable&&<>{!b.demoPaidAt&&<button onClick={()=>open('demo-pay')}>Demo payment</button>}<button onClick={()=>open('reschedule')}>Reschedule</button><button onClick={()=>open('cancel')}>Cancel trip</button></>}
+    {gateway==='test'&&!b.demoPaidAt&&(editable||b.gatewayMode)&&<TestCheckout b={b} eligible={editable} refresh={refresh}/>}
+    {editable&&<>
+      {!b.gatewayMode&&!b.demoPaidAt&&gateway==='demo'&&<button onClick={()=>open('demo-pay')}>Demo payment</button>}
+      {!b.gatewayMode&&<button onClick={()=>open('reschedule')}>Reschedule</button>}
+      {(!b.gatewayReference||b.paymentStatus==='TEST_REFUNDED')?<button onClick={()=>open('cancel')}>Cancel trip</button>:<small>Contact the desk for refunds before cancellation.</small>}
+      {gateway==='offline'&&<small>Payment service unavailable. Reload to retry.</small>}
+    </>}
     {mode&&<Sheet title={title[mode]} busy={busy} close={()=>set('')}>
       <h3>{b.vehicleTitle||v.title||'Vehicle'} · #{b._id.slice(-6).toUpperCase()}</h3>
       <p>{date(b.startDate)} → {date(b.endDate)} IST</p>
       {mode==='map'?<Hub name={b.station}/>:mode==='invoice'?<>
         <small>Invoice reference · {b._id}</small><p>{b.user?.name} · {b.station||v.locationBranch} · {b.status}</p>
         <Totals total={b.totalCost} deposit={b.securityDeposit} discount={b.discount}/>
+        {b.gatewayReference&&<p>Razorpay test · {b.gatewayReference} · {b.gatewayMethod} · Refunded {money(b.refundedPaise/100)}</p>}
         <p>{paymentLabel(b)} · Demo document. Not a tax invoice or proof of payment.</p>
         <button className="rtGo" onClick={()=>window.print()}>Print / Save as PDF</button>
       </>:<>
@@ -158,7 +280,7 @@ export function BookingActions({b,refresh}){
     </Sheet>}
   </div>;
 }
-export const paymentLabel=b=>b.paymentStatus==='CANCELLED'?'Payment cancelled':b.demoPaidAt?'Demo payment recorded':({PAYMENT_PENDING:'Payment pending',CONFIRMED:'Payment confirmed',FAILED:'Payment failed'}[b.paymentStatus]||'Payment status unavailable');
+export const paymentLabel=b=>b.paymentStatus==='CANCELLED'?'Payment cancelled':b.demoPaidAt?'Demo payment recorded':({TEST_CAPTURED:'Test payment captured',TEST_PARTIAL:'Partially refunded · Test',TEST_REFUNDED:'Refunded · Test',TEST_FAILED:'Test payment failed',PAYMENT_PENDING:'Payment pending',CONFIRMED:'Payment confirmed',FAILED:'Payment failed'}[b.paymentStatus]||'Payment status unavailable');
 
 // Content-based retrieval: compare TF-IDF vectors to a preference centroid.
 export function recommend(fleet,ids){

@@ -1,11 +1,10 @@
-const express = require('express');
-const router = express.Router();
-const paymentController = require('../controllers/paymentController');
-
-// Route to create a new Razorpay order
-router.post('/create-order', paymentController.createOrder);
-
-// Route to verify the payment signature
-router.post('/verify', paymentController.verifyPayment);
-
-module.exports = router;
+const router = require('express').Router();
+const {protect,authorize}=require('../middlewares/authMiddleware');
+const payment=require('../controllers/paymentController');
+router.use((req,res,next)=>{res.set('Cache-Control','no-store');next()});
+router.get('/config',payment.config);
+router.post('/create-order',protect,payment.createOrder);
+router.post('/verify',protect,payment.verifyPayment);
+router.post('/sync',protect,payment.sync);
+router.post('/refund',protect,authorize('admin'),payment.refund);
+module.exports=router;
