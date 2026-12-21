@@ -104,6 +104,8 @@ let previousFilters=base, previousLimit=12;
 const showcase=['Porsche 959','Yamaha YZF-R1','BMW M4','Honda Activa','TVS NTORQ 125','Suzuki Access 125','Royal Enfield Himalayan','Ford Mustang','Ducati Panigale V2','Audi R8','Kawasaki Ninja ZX-10R','Toyota Fortuner','Yamaha MT-15','Lamborghini Huracán','Royal Enfield Hunter 350','Honda Civic','Suzuki Swift','Volkswagen Golf'];
 const rank=v=>showcase.includes(v.title)?showcase.indexOf(v.title):999;
 
+// Public model names and images only. Availability and prices always come from the API.
+const previewModels=[{"title":"Porsche 959","images":["https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/Porsche_959_%E2%80%93_Frontansicht_%282%29%2C_21._M%C3%A4rz_2013%2C_D%C3%BCsseldorf.jpg/500px-Porsche_959_%E2%80%93_Frontansicht_%282%29%2C_21._M%C3%A4rz_2013%2C_D%C3%BCsseldorf.jpg"],"category":"Sports","vehicleType":"Car"},{"title":"Yamaha YZF-R1","images":["https://thumb.wikimedia.org/wikipedia/commons/thumb/5/51/2015_Yamaha_YZF-R1_crop.JPG/500px-2015_Yamaha_YZF-R1_crop.JPG"],"category":"Over 500–1300 cc","vehicleType":"Superbike"},{"title":"BMW M4","images":["https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e2/2021_BMW_M4_Competition_Automatic_3.0_Front.jpg/500px-2021_BMW_M4_Competition_Automatic_3.0_Front.jpg"],"category":"Sports","vehicleType":"Car"},{"title":"Honda Activa","images":["https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ec/Gold_Metallic_Honda_Activa.jpg/960px-Gold_Metallic_Honda_Activa.jpg"],"category":"100–200 cc","vehicleType":"Superbike"},{"title":"TVS NTORQ 125","images":["https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4f/TVS_Ntorq_125_Race_XP.jpg/960px-TVS_Ntorq_125_Race_XP.jpg"],"category":"100–200 cc","vehicleType":"Superbike"},{"title":"Suzuki Access 125","images":["https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/Japan-Mobility-Show-2025-RuinDig_2481.jpg/960px-Japan-Mobility-Show-2025-RuinDig_2481.jpg"],"category":"100–200 cc","vehicleType":"Superbike"},{"title":"Royal Enfield Himalayan","images":["https://thumb.wikimedia.org/wikipedia/commons/thumb/8/85/Royal_Enfield_Himalyana_DB2K5445.jpg/500px-Royal_Enfield_Himalyana_DB2K5445.jpg"],"category":"Over 200–500 cc","vehicleType":"Superbike"},{"title":"Ducati Panigale V2","images":["https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Ducati_Panigale_V2S_2025.jpg/500px-Ducati_Panigale_V2S_2025.jpg"],"category":"Over 500–1300 cc","vehicleType":"Superbike"},{"title":"Audi R8","images":["https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/2018_Audi_R8_Coupe_V10_plus_Front.jpg/500px-2018_Audi_R8_Coupe_V10_plus_Front.jpg"],"category":"Sports","vehicleType":"Car"},{"title":"Kawasaki Ninja ZX-10R","images":["https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Kwasaki_ZX-10R_tokyo.JPG/500px-Kwasaki_ZX-10R_tokyo.JPG"],"category":"Over 500–1300 cc","vehicleType":"Superbike"},{"title":"Toyota Fortuner","images":["https://thumb.wikimedia.org/wikipedia/commons/thumb/6/66/2015_Toyota_Fortuner_%28New_Zealand%29.jpg/500px-2015_Toyota_Fortuner_%28New_Zealand%29.jpg"],"category":"Everyday","vehicleType":"Car"}];
 function usePrices(start,end,refresh){
   const [state,set]=useState({});
   const key=start+'/'+end+'/'+refresh;
@@ -129,6 +131,12 @@ function Picture({v}){
 }
 export function FleetPage({onPageChange,onViewVehicle}){
   const {user,logout,vehicles,loading,lockedVehicles,fetchVehicles}=useContext(ApexContext);
+  const [slow,setSlow]=useState(false);
+  useEffect(()=>{
+    if(!loading){setSlow(false);return;}
+    const timer=setTimeout(()=>setSlow(true),3500);
+    return ()=>clearTimeout(timer);
+  },[loading]);
   const [[start,end],dates]=useState(initial);
   const [refresh,recheck]=useState(0);
   const admin=user?.role==='admin';
@@ -325,8 +333,15 @@ export function FleetPage({onPageChange,onViewVehicle}){
           })}</div>
         </aside>}
         <div className={hasPanel?'bikeResults':''}>
-      {loading&&<div className="rides" aria-label="Loading fleet">{[1,2,3].map(x=><div className="placeholder" key={x}/>)}</div>}
-      {!loading&&!list.length&&<div className="panel"><h2>{!vehicles.length?'Fleet unavailable':f.saved?'No saved rides match':'No rides match'}</h2><button onClick={!vehicles.length?()=>fetchVehicles():reset}>{!vehicles.length?'Retry':'Show all rides'}</button></div>}
+      {!vehicles.length&&!f.saved&&!admin&&<>
+        <p role="status" style={{marginBottom:18,color:'#d4d5da'}}>{loading?(slow?'The rental server is waking up. Live availability will appear automatically.':'Connecting to the live fleet…'):'Live fleet unavailable.'} Preview models only. { !loading&&<button className="go" onClick={()=>{fetchVehicles();recheck(n=>n+1)}}>Retry</button>}</p>
+        <div className="rides">{previewModels.filter(v=>(f.type==='All'||v.vehicleType===f.type)&&v.title.toLowerCase().includes(f.query.trim().toLowerCase())).map(v=><article key={v.title}>
+          <div className="picture"><Picture v={v}/></div>
+          <div className="body"><span className="kind">{v.category}</span><h2>{v.title}</h2></div>
+        </article>)}</div>
+      </>}
+      {loading&&!vehicles.length&&(admin||f.saved)&&<p role="status">Loading fleet…</p>}
+      {!loading&&!list.length&&(vehicles.length>0||admin||f.saved)&&<div className="panel"><h2>{!vehicles.length?'Fleet unavailable':f.saved?'No saved rides match':'No rides match'}</h2><button onClick={!vehicles.length?()=>fetchVehicles():reset}>{!vehicles.length?'Retry':'Show all rides'}</button></div>}
       {!loading&&!admin&&!f.saved&&<Picks fleet={vehicles} saved={saved} allowed={list} open={open} quotes={quotes}/>}
       {days>=7&&ok&&<p style={{color:'#ffab76',marginBottom:16}}>Weekly rate · 10% off the rental is included in your trip quote.</p>}
       <div className="rides">{list.slice(0,limit).map(v=>{
