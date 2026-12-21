@@ -1,3 +1,4 @@
+import {Security,BookingActions,paymentLabel} from '../Components/RentalTools';
 import React,{useContext,useEffect,useState} from 'react';
 import {ArrowLeft,ArrowRight,ArrowUpRight,Bike,Car,CalendarDays,Check,ChevronDown,Clock,Copy,LogOut,MapPin,RefreshCw,Search,X} from 'lucide-react';
 import {ApexContext} from '../Context/ApexContext';
@@ -6,7 +7,6 @@ const endpoint=(['localhost','127.0.0.1'].includes(window.location.hostname)?'ht
 const money=n=>Number.isFinite(n)?'₹'+n.toLocaleString('en-IN'):'—';
 const date=d=>d && Number.isFinite(Date.parse(d))?new Date(d).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric'}):'—';
 const phases={'Active (Rented)':'In progress','Pending Approval':'Pending',Confirmed:'Confirmed',Completed:'Completed',Cancelled:'Cancelled'};
-const payments={PAYMENT_PENDING:'Payment pending',CONFIRMED:'Payment confirmed',FAILED:'Payment failed',CANCELLED:'Payment cancelled'};
 const filters=['All',...Object.values(phases)];
 const phase=b=>phases[b.status]||b.status;
 const rank=b=>({'In progress':0,Confirmed:1,Pending:1}[phase(b)]??2);
@@ -14,7 +14,7 @@ function order(a,b){
   return rank(a)-rank(b)||(rank(a)===2?Date.parse(b.startDate)-Date.parse(a.startDate):Date.parse(a.startDate)-Date.parse(b.startDate));
 }
 
-function Trip({b}){
+function Trip({b,refresh}){
   const v=b.vehicle||{},Icon=v.vehicleType==='Superbike'?Bike:Car;
   const [failed,setFailed]=useState(false);
   const [copy,setCopy]=useState('Copy ID');
@@ -28,10 +28,10 @@ function Trip({b}){
       <div className="shot">{v.images?.[0]&&!failed?<img alt={v.title||'Booked vehicle'} src={v.images[0].startsWith('/uploads/')?new URL(v.images[0],endpoint).href:v.images[0]} onError={()=>setFailed(true)}/>:<Icon size={58} strokeWidth={1.3}/>}</div>
       <div className="itinerary">
         <div className="pair"><h2>{v.title||'Vehicle unavailable'}</h2><span className="badge" data-state={phase(b)}>{phase(b)}</span></div>
-        <div className="place"><MapPin size={15}/>{v.locationBranch||'Branch not listed'}<i/><Clock size={14}/>{b.totalDays} {b.totalDays===1?'day':'days'}</div>
-        <div className="dates"><div><small>Pick-up</small>{date(b.startDate)}</div><div className="path"><ArrowRight size={18}/></div><div><small>Return</small>{date(b.endDate)}</div></div>
+        <div className="place"><MapPin size={15}/>{b.station||v.locationBranch||'Branch not listed'}<i/><Clock size={14}/>{b.totalDays} {b.totalDays===1?'day':'days'}</div>
+        <div className="dates"><div><small>Pick-up</small>{date(b.startDate)}<small>{new Date(b.startDate).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",timeZone:"Asia/Kolkata"})} IST</small></div><div className="path"><ArrowRight size={18}/></div><div><small>Return</small>{date(b.endDate)}<small>{new Date(b.endDate).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",timeZone:"Asia/Kolkata"})} IST</small></div></div>
       </div>
-      <div className="fare"><small>Booking total</small><strong>{money(b.totalCost)}</strong><span data-payment={b.paymentStatus}>{payments[b.paymentStatus]||'Payment status unavailable'}</span></div>
+      <div className="fare"><small>Booking total</small><strong>{money(b.totalCost)}</strong><span data-payment={b.paymentStatus}>{paymentLabel(b)}</span></div>
     </div>
     <details>
       <summary><span>#{b._id.slice(-6).toUpperCase()}</span><b>Booking details <ChevronDown size={17}/></b></summary>
@@ -42,6 +42,7 @@ function Trip({b}){
         <div><small>Security deposit</small>{money(deposit)}</div>
       </div>
     </details>
+    <BookingActions b={b} refresh={refresh}/>
   </article>;
 }
 
@@ -88,7 +89,7 @@ export const DashboardPage=({onPageChange})=>{
       <button className="word" onClick={home} aria-label="WheelsOnRoad home">
         <svg width="43" height="30" viewBox="0 0 46 30" aria-hidden="true"><path d="M1 3h8l4 15L22 3h7l2 15L39 3h7L32 28h-7l-2-14-9 14H7Z" fill="#ff782f"/></svg>Wheels<span>On</span>Road
       </button>
-      <nav><button onClick={home}><ArrowLeft size={16}/> Fleet</button>{user?.role==='admin'&&<button onClick={()=>onPageChange('admin')}>Admin</button>}<button aria-label="Sign out" title="Sign out" onClick={()=>{logout();home();}}><LogOut size={17}/></button></nav>
+      <nav><Security/><button onClick={home}><ArrowLeft size={16}/> Fleet</button>{user?.role==='admin'&&<button onClick={()=>onPageChange('admin')}>Admin</button>}<button aria-label="Sign out" title="Sign out" onClick={()=>{logout();home();}}><LogOut size={17}/></button></nav>
     </div></header>
     <main className="wrap">
       <div className="caption"><span/> My account</div>
@@ -102,7 +103,7 @@ export const DashboardPage=({onPageChange})=>{
           </div>
           <div className="filters" role="group" aria-label="Booking status">{filters.map(f=><button key={f} aria-pressed={filter===f} onClick={()=>setFilter(f)}>{f}<span>{f==='All'?matches.length:matches.filter(b=>phase(b)===f).length}</span></button>)}</div>
           <div role="status" className="sr">{busy?'Refreshing':list.length+(list.length===1?' booking':' bookings')}</div>
-          {list.length?list.map(b=><Trip key={b._id} b={b}/>):<div className="notice">No matching bookings<button onClick={()=>{setQuery('');setFilter('All');}}>Clear filters</button></div>}
+          {list.length?list.map(b=><Trip key={b._id+b.startDate} b={b} refresh={refresh}/>):<div className="notice">No matching bookings<button onClick={()=>{setQuery('');setFilter('All');}}>Clear filters</button></div>}
           {paid.length>0&&<footer>Paid rental charges across all bookings, excluding deposits and cancellations <strong>{money(paid.reduce((s,b)=>s+b.totalCost-b.securityDeposit,0))}</strong></footer>}
         </>}
     </main>

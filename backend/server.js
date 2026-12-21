@@ -1,4 +1,5 @@
 require('dotenv').config();
+if(!process.env.JWT_SECRET)throw Error('JWT_SECRET is required');
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -55,13 +56,14 @@ const storage = multer.diskStorage({
     return cb(null, `${file.fieldname}_${Date.now()}${path.extname(file.originalname)}`);
   }
 });
-const upload = multer({ storage: storage });
+const upload = multer({storage,limits:{fileSize:5242880},fileFilter:(req,f,cb)=>cb(null,/^\.(png|jpe?g|webp)$/i.test(path.extname(f.originalname)))});
 
 // Serve static uploaded files
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Image Upload API endpoint
-app.post('/upload', upload.single('vehicleImage'), (req, res) => {
+const {protect,authorize}=require('./src/middlewares/authMiddleware');
+app.post('/upload', protect,authorize('admin'),upload.single("vehicleImage"), (req, res) => {
   if (!req.file) {
     return res.status(400).json({ success: 0, message: 'No file uploaded' });
   }
@@ -72,12 +74,13 @@ app.post('/upload', upload.single('vehicleImage'), (req, res) => {
 });
 
 // API Routes
+require('./operations').registerOperations(app);
 registerCatalog(app);
-app.use('/api/auth', require('./src/routes/authRoutes'));
+
 app.use('/api/vehicles', require('./src/routes/vehicleRoutes'));
-app.use('/api/bookings', require('./src/routes/bookingRoutes'));
+
 app.use('/api/payment-settings', require('./src/routes/paymentSettingsRoutes'));
-app.use('/api/payments', require('./src/routes/paymentRoutes'));
+app.use('/api/payments',(req,res)=>res.status(409).json({message:'Only demo checkout is enabled.'}));
 
 app.get('/', (req, res) => {
   res.send('ApexLease Superbike & Car Rental API Backend Server Active');

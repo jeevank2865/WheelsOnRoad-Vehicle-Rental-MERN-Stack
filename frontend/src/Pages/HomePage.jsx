@@ -1,3 +1,4 @@
+import {Picks} from '../Components/RentalTools';
 import React,{useContext,useEffect,useRef,useState} from 'react';
 import {Heart, ArrowRight, Scale, Link2, X, CalendarDays, MapPin, Search, Check, SlidersHorizontal, Car, Bike, LayoutGrid, ChevronDown, User, ArrowUpRight, ArrowUpDown, RotateCcw, LogOut, Clock, Info} from 'lucide-react';
 import {ApexContext} from '../Context/ApexContext';
@@ -218,11 +219,11 @@ export function FleetPage({onPageChange,onViewVehicle}){
   const featured=vehicles.find(v=>v._id===focus)||list[0];
   const series=featured&&quotes?.[featured._id];
   const best=series&&Math.min(...series.filter(Number.isFinite));
-  const flag=v=>price(v)===null||lockedVehicles[v._id]?'Unavailable':price(v)!=null?'Available':error?'Check details':'Unconfirmed';
+  const flag=v=>!v.isAvailable?'In maintenance':price(v)===null||lockedVehicles[v._id]?'Unavailable':price(v)!=null?'Available':error?'Check details':'Unconfirmed';
   const open=v=>{modal.current.close();chart.current.close();onViewVehicle(v._id);};
   const highlight=v=>{pin(v._id);chart.current.showModal();};
   const weekend=()=>{const a=tomorrow(),sat=add(a,(6-new Date(a).getUTCDay()+7)%7);dates([sat,add(sat,2)]);};
-  const details=v=><button className="go" disabled={!!lockedVehicles[v._id]} onClick={()=>open(v)}>{lockedVehicles[v._id]?'Temporarily locked':'View Details'} <ArrowRight size={15}/></button>;
+  const details=v=><button className="go" disabled={!v.isAvailable||!!lockedVehicles[v._id]} onClick={()=>open(v)}>{!v.isAvailable?'Out of service':lockedVehicles[v._id]?'Temporarily locked':'View Details'} <ArrowRight size={15}/></button>;
   const reset=()=>update(base);
   return <div className="wor">
     <style>{styles}</style>
@@ -326,6 +327,8 @@ export function FleetPage({onPageChange,onViewVehicle}){
         <div className={hasPanel?'bikeResults':''}>
       {loading&&<div className="rides" aria-label="Loading fleet">{[1,2,3].map(x=><div className="placeholder" key={x}/>)}</div>}
       {!loading&&!list.length&&<div className="panel"><h2>{!vehicles.length?'Fleet unavailable':f.saved?'No saved rides match':'No rides match'}</h2><button onClick={!vehicles.length?()=>fetchVehicles():reset}>{!vehicles.length?'Retry':'Show all rides'}</button></div>}
+      {!loading&&!admin&&!f.saved&&<Picks fleet={vehicles} saved={saved} allowed={list} open={open} quotes={quotes}/>}
+      {days>=7&&ok&&<p style={{color:'#ffab76',marginBottom:16}}>Weekly rate · 10% off the rental is included in your trip quote.</p>}
       <div className="rides">{list.slice(0,limit).map(v=>{
         const id=v._id,chosen=ids.includes(id),liked=saved.includes(id);
         return <article key={id}>

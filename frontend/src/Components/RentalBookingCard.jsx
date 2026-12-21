@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState } from 'react';
 import axios from 'axios';
 import { Calendar, Clock, CheckCircle, XCircle, Loader, AlertTriangle } from 'lucide-react';
 
@@ -53,6 +53,7 @@ export const RentalBookingCard = ({ vehicle, user, onConfirm }) => {
     const ret = new Date(`${returnDate}T${returnTime}+05:30`);
     const now = new Date();
     if (pickup < now) { setDateError('Pickup date cannot be in the past.'); return null; }
+    if(ret-pickup>31*86400000){setDateError('Choose a trip of up to 31 days.');return null;}
     if (ret <= pickup) { setDateError('Return date/time must be after pickup date/time.'); return null; }
     return { pickup, ret };
   };
@@ -71,6 +72,8 @@ export const RentalBookingCard = ({ vehicle, user, onConfirm }) => {
       setAvailability(res.data);
       if (res.data.available) {
         const bd = calcRentalBreakdown(dates.pickup, dates.ret, weekdayRate, weekendRate);
+        bd.discount=res.data.discount||0;
+        bd.totalRental-=bd.discount;
         setBreakdown(bd);
       }
     } catch {
@@ -222,13 +225,14 @@ export const RentalBookingCard = ({ vehicle, user, onConfirm }) => {
             {breakdown.weekdays > 0 && <Row label={`Weekday Charges (${breakdown.weekdays}d × ₹${formatINR(weekdayRate)})`} val={`₹${formatINR(breakdown.weekdayCharge)}`} />}
             {breakdown.weekends > 0 && <Row label={`Weekend Charges (${breakdown.weekends}d × ₹${formatINR(weekendRate)})`} val={`₹${formatINR(breakdown.weekendCharge)}`} />}
             <div style={{ height: '1px', backgroundColor: '#2D333F', margin: '4px 0' }} />
+            {breakdown.discount>0&&<Row label="Weekly discount (10%)" val={'-₹'+formatINR(breakdown.discount)}/>}
             <Row label="Rental Cost" val={`₹${formatINR(breakdown.totalRental)}`} bold />
             <Row label="Refundable Deposit" val={`₹${formatINR(deposit)}`} color="#94A3B8" />
             <div style={{ height: '1px', backgroundColor: '#2D333F', margin: '4px 0' }} />
             <Row label="Total Payable" val={`₹${formatINR(totalPayable)}`} bold accent />
           </div>
           <div style={{ fontSize: '0.72rem', color: '#64748B', marginTop: '10px' }}>
-            * Security deposit refunded after vehicle inspection.
+            * Demo only. No deposit is collected.
           </div>
         </div>
       )}
@@ -239,7 +243,7 @@ export const RentalBookingCard = ({ vehicle, user, onConfirm }) => {
           <input type="checkbox" checked={termsAccepted} onChange={e => setTermsAccepted(e.target.checked)}
             style={{ marginTop: '3px', accentColor: '#E08E45', width: '16px', height: '16px', flexShrink: 0 }} />
           <span style={{ fontSize: '0.8rem', color: '#94A3B8', lineHeight: '1.5' }}>
-            I agree to the rental terms & conditions and accept responsibility for the vehicle during the rental period.
+            I have reviewed my dates and the estimated demo total.
           </span>
         </label>
       )}
@@ -271,7 +275,7 @@ export const RentalBookingCard = ({ vehicle, user, onConfirm }) => {
           boxShadow: canConfirm ? '0 4px 20px rgba(224,142,69,0.3)' : 'none'
         }}
       >
-        🔒 Confirm & Lock Reservation
+        Review trip
       </button>
     </div>
   );

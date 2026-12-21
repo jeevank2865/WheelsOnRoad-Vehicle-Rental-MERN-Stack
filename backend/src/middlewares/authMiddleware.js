@@ -2,34 +2,16 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
 const protect = async (req, res, next) => {
-  let token;
-
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    try {
-      token = req.headers.authorization.split(' ')[1];
-      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'craftisan_secret');
-      req.user = await User.findById(decoded.id).select('-password');
-      if (!req.user) {
-        return res.status(401).json({ message: 'User account not found' });
-      }
-      next();
-    } catch (error) {
-      console.error(error);
-      res.status(401).json({ message: 'Not authorized, token invalid' });
-    }
-  } else if (req.headers['auth-token']) {
-    // Legacy support fallback
-    try {
-      token = req.headers['auth-token'];
-      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'craftisan_secret');
-      req.user = await User.findById(decoded.id || decoded.user?.id).select('-password');
-      next();
-    } catch (error) {
-      res.status(401).json({ message: 'Not authorized, token invalid' });
-    }
-  } else {
-    res.status(401).json({ message: 'Not authorized, no token provided' });
-  }
+  const token=req.headers.authorization?.split(' ')[1] || req.headers['auth-token'];
+  try {
+    const decoded=jwt.verify(token,process.env.JWT_SECRET);
+    const user=await User.collection.findOne({_id:new (require('mongoose').Types.ObjectId)(decoded.id)},{
+      projection:{_id:1,email:1,name:1,role:1,sessionVersion:1}
+    });
+    if(!user || (user.sessionVersion||0)!==(decoded.version||0))throw Error();
+    req.user=user;
+    next();
+  }catch{res.status(401).json({message:'Sign in again.'});}
 };
 
 const authorize = (...roles) => {

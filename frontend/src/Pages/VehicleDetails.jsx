@@ -11,10 +11,10 @@ import { VehicleReviews } from '../Components/VehicleReviews';
 import { SimilarVehicles } from '../Components/SimilarVehicles';
 import { ExternalLinks } from '../Components/ExternalLinks';
 import {AuthModal} from '../Components/ApexAuthModal';
-import { BookingConfirmationModal } from '../Components/BookingConfirmationModal';
+import {Calendar,Checkout as BookingConfirmationModal} from '../Components/RentalTools';
 
 const API_URL = 'http://localhost:5000/api';
-export const VehicleDetails = ({ vehicleId, onBack, onViewSimilar }) => {
+export const VehicleDetails = ({ vehicleId, onBack, onBookings, onViewSimilar }) => {
   const { user } = useContext(ApexContext);
 
   const [login,signIn] = useState(false);
@@ -51,6 +51,7 @@ export const VehicleDetails = ({ vehicleId, onBack, onViewSimilar }) => {
   };
 
   const handleConfirmed = () => {
+    onBookings?.();
     setShowConfirmModal(false);
     setPendingBooking(null);
   };
@@ -61,7 +62,7 @@ export const VehicleDetails = ({ vehicleId, onBack, onViewSimilar }) => {
     <div className="rideTop"><div>
       <button onClick={onBack}><ArrowLeft size={17}/> Back to Fleet</button>
       <span>Wheels<em>On</em>Road</span>
-      {!user?<button onClick={()=>signIn(true)}><User size={16}/>Sign in</button>:<small>My ride</small>}
+      {!user?<button onClick={()=>signIn(true)}><User size={16}/>Sign in</button>:<button onClick={onBookings}>{user.role==="admin"?"Admin":"My bookings"}</button>}
     </div></div>
     <AuthModal isOpen={login} onClose={()=>signIn(false)}/>
     <main className="rideContent">
@@ -74,14 +75,14 @@ export const VehicleDetails = ({ vehicleId, onBack, onViewSimilar }) => {
       <div className="rideGrid">
         <div className="photos"><VehicleGallery images={vehicle.images} title={vehicle.title}/></div>
         <aside className="booking">
-          <RentalBookingCard key={vehicleId} vehicle={vehicle} user={user} onConfirm={handleConfirmOpen}/>
+          {vehicle.isAvailable?<><Calendar key={vehicleId} id={vehicleId}/><RentalBookingCard key={vehicleId} vehicle={vehicle} user={user} onConfirm={handleConfirmOpen}/></>:<p>Out of service. Choose another vehicle.</p>}
         </aside>
         <section className="info">
           {vehicle.description&&<p className="rideDescription">{vehicle.description}</p>}
           <VehicleSpecs vehicle={vehicle}/>
           {vehicle.features?.length>0&&<VehicleFeatures features={vehicle.features} vehicleType={vehicle.vehicleType}/>}
           <details><summary>Rental information <ChevronDown size={17}/></summary>
-            <p>The price depends on your dates. Weekends have a separate rate. The total includes a refundable deposit. This demo does not charge your account.</p>
+            <p>The price depends on your dates. Weekend rates apply. Rentals of 7 days or more receive 10% off before deposit. The total includes a refundable deposit. This demo does not charge your account.</p>
             {vehicle.includedItems?.map(item=><p key={item}>{item}</p>)}
           </details>
           <details><summary>Sources and photo credits <ChevronDown size={17}/></summary>
