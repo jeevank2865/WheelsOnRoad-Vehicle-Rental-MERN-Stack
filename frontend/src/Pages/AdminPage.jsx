@@ -1,2915 +1,461 @@
-import React, { useEffect, useState, useContext } from "react";
-import { ApexContext } from "../Context/ApexContext";
-import { ApexNavbar } from "../Components/ApexNavbar";
-import axios from "axios";
-import {
-  PlusCircle,
-  Trash2,
-  Edit,
-  Gauge,
-  Car,
-  Shield,
-  Image,
-  FileText,
-  CheckCircle,
-  RefreshCw,
-  Filter,
-  X,
-  Download,
-} from "lucide-react";
+import React,{useState,useEffect,useContext,useRef} from 'react';
+import axios from 'axios';
+import {ApexContext} from '../Context/ApexContext';
+import {ArrowUpRight,ArrowRight,Bike,Car,CalendarDays,Clock,CheckCircle,ChevronLeft,ChevronRight,Download,IndianRupee,LayoutDashboard,LogOut,Plus,RefreshCw,Search,Settings,Trash2,X,Pencil,MapPin,Upload} from 'lucide-react';
 
-const STATUS_OPTIONS = [
-  "Pending Approval",
-  "Confirmed",
-  "Active (Rented)",
-  "Completed",
-  "Cancelled",
-];
-const STATUS_COLOR = {
-  Confirmed: "#E08E45",
-  "Active (Rented)": "#00FF88",
-  Completed: "#94A3B8",
-  Cancelled: "#FF2E54",
-  "Pending Approval": "#F59E0B",
-};
-
-const BIKE_CATEGORIES = ["650cc - 900cc Middleweight", "1000cc+ Litre Class"];
-const CAR_CATEGORIES = [
-  "Mid-Engine Supercars",
-  "V12 Supercars",
-  "Electric & Hybrid Supercars",
-];
-
-export const AdminPage = ({ onPageChange }) => {
-  const { vehicles, fetchVehicles, addVehicle, updateVehicle, deleteVehicle } =
-    useContext(ApexContext);
-  const [activeTab, setActiveTab] = useState("bookings"); // 'bookings' | 'add-vehicle' | 'inventory' | 'payment-settings'
-  const [inventoryFilter, setInventoryFilter] = useState("all"); // 'all' | 'bikes' | 'cars'
-  const [bookings, setBookings] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  // UPI / Payment Settings Form State
-  const [paymentSettings, setPaymentSettings] = useState({
-    upiId: "",
-    upiName: "",
-    upiDescription: "ApexLease Vehicle Rental",
-    qrCodeImageUrl: "",
-    paymentInstructions:
-      "Scan the QR code or use the UPI ID to pay. Send a screenshot of the payment confirmation to complete your booking.",
-    upiEnabled: true,
+const host=['localhost','127.0.0.1'].includes(window.location.hostname)?'http://localhost:5000':'https://wheelsonroad-api.onrender.com';
+const api=host+'/api/';
+const auth=()=>({headers:{Authorization:'Bearer '+localStorage.getItem('apexlease_token')},timeout:30000});
+const statuses=['Pending Approval','Confirmed','Active (Rented)','Completed','Cancelled'];
+const shifts=['Pick-ups today','Returns today','Overdue returns'];
+const dayKey=d=>d&&Number.isFinite(+new Date(d))?Math.floor((+new Date(d)+19800000)/86400000):NaN;
+function matchesStatus(b,filter,today){
+  if(filter===shifts[0])return b.status==='Confirmed'&&dayKey(b.startDate)===today;
+  if(filter===shifts[1])return b.status==='Active (Rented)'&&dayKey(b.endDate)===today;
+  if(filter===shifts[2])return b.status==='Active (Rented)'&&dayKey(b.endDate)<today;
+  return filter==='All'||b.status===filter;
+}
+const payment={CONFIRMED:'Payment confirmed',PAYMENT_PENDING:'Payment pending',FAILED:'Payment failed',CANCELLED:'Payment cancelled'};
+const types={Superbike:['100–200 cc','Over 200–500 cc','Over 500–1300 cc'],Car:['Everyday','Luxury','Sports']};
+const tabs=[['Overview',LayoutDashboard],['Bookings',CalendarDays],['Fleet',Car],['Payments',Settings]];
+const money=n=>Number.isFinite(n)?'₹'+n.toLocaleString('en-IN'):'—';
+const fmt=(d,opts={day:'numeric',month:'short',year:'numeric'})=>d&&Number.isFinite(+new Date(d))?new Date(d).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',...opts}):'—';
+const identify=b=>'#'+b._id.slice(-6).toUpperCase();
+const person=b=>b.user?.name||b.user?.email||'Customer unavailable';
+const charge=b=>Number.isFinite(b.totalCost)&&Number.isFinite(b.securityDeposit)?b.totalCost-b.securityDeposit:null;
+const search=(q,...fields)=>fields.join(' ').toLowerCase().includes(q.trim().toLowerCase());
+function imageUrl(url){
+  if(!url)return '';
+  if(url.startsWith('/uploads/'))return host+url;
+  return url.replace(/^http:\/\/localhost:5000\/uploads\//,host+'/uploads/');
+}
+function Photo({v}){
+  const [bad,setBad]=useState('');
+  const src=imageUrl(v?.images?.[0]);
+  return <span className="thumb">{src&&src!==bad?<img loading="lazy" alt="" src={src} onError={()=>setBad(src)}/>:v?.vehicleType==='Superbike'?<Bike/>:<Car/>}</span>;
+}
+function csv(rows){
+  const cell=value=>{
+    const text=String(value??'');
+    return '"'+(/^\s*[=+@-]/.test(text)?"'":'')+text.replace(/"/g,'""')+'"';
+  };
+  const data=[['ID','Vehicle','Customer','Pick-up','Return','Days','Rental INR','Deposit INR','Total INR','Booking','Payment'],
+    ...rows.map(b=>[b._id,b.vehicle?.title,person(b),fmt(b.startDate),fmt(b.endDate),b.totalDays,charge(b),b.securityDeposit,b.totalCost,b.status,b.paymentStatus])];
+  const url=URL.createObjectURL(new Blob(['\uFEFF'+data.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download='WheelsOnRoad-bookings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+function Pager({count,page,setPage}){
+  if(count<=12)return null;
+  return <div className="pager line"><small>{page*12+1}–{Math.min(count,(page+1)*12)} of {count}</small><div className="row">
+    <button aria-label="Previous page" disabled={!page} onClick={()=>setPage(page-1)}><ChevronLeft/></button>
+    <button aria-label="Next page" disabled={(page+1)*12>=count} onClick={()=>setPage(page+1)}><ChevronRight/></button>
+  </div></div>;
+}
+function Modal({title,close,children,locked}){
+  const ref=useRef(null);
+  useEffect(()=>{const el=ref.current;el.showModal();return ()=>el.close();},[]);
+  return <dialog ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();if(!locked)close();}}>
+    <div className="line"><h2>{title}</h2><button type="button" aria-label="Close" disabled={locked} onClick={close}><X/></button></div>
+    {children}
+  </dialog>;
+}
+function Editor({vehicle,settings,close,save}){
+  const pay=!!settings;
+  const [form,setForm]=useState(()=>{
+    if(pay)return Object.fromEntries(['upiId','upiName','upiDescription','paymentInstructions','qrCodeImageUrl','upiEnabled'].map(k=>[k,k==='upiEnabled'?settings[k]!==false:settings[k]??'']));
+    const fields={title:'',brand:'',model:'',year:new Date().getFullYear(),vehicleType:'Superbike',category:types.Superbike[0],description:'',engineCC:'',powerHP:'',dailyRate:'',weekendSurgeRate:'',securityDeposit:'',transmission:'Manual',locationBranch:''};
+    return {...Object.fromEntries(Object.keys(fields).map(k=>[k,vehicle?.[k]??fields[k]])),cover:imageUrl(vehicle?.images?.[0])};
   });
-  const [paymentSettingsLoading, setPaymentSettingsLoading] = useState(false);
-  const [paymentSettingsSuccess, setPaymentSettingsSuccess] = useState("");
-  const [paymentSettingsError, setPaymentSettingsError] = useState("");
-  const [paymentQrPreview, setPaymentQrPreview] = useState("");
+  const [busy,setBusy]=useState(''),[error,setError]=useState('');
+  const photo=pay?'qrCodeImageUrl':'cover';
+  function change(k,value){
+    setForm(old=>({...old,[k]:value,...(k==='vehicleType'?{category:types[value][0]}:{})}));
+  }
+  function field(k,label,opts={}){
+    const props={name:k,value:form[k],onChange:e=>change(k,e.target.value),required:!opts.optional};
+    return <label className={opts.wide?'wide':''}>{label}
+      {opts.choices?<select {...props}>{opts.choices.map(x=><option key={x} value={x}>{x==='Superbike'?'Bike / scooter':x}</option>)}</select>:
+       opts.area?<textarea {...props} rows="3"/>:<input {...props} type={opts.type||(opts.min!=null?'number':'text')} min={opts.min} step={opts.step} max={opts.max}/>}
+    </label>;
+  }
+  async function upload(e){
+    const file=e.target.files?.[0];if(!file)return;
+    e.target.value='';
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)){setError('Choose a JPEG, PNG or WebP image.');return;}
+    setBusy('Uploading…');setError('');
+    try{
+      const data=new FormData();data.append('vehicleImage',file);
+      const result=await axios.post(host+'/upload',data,auth());
+      if(!result.data.image_url)throw Error();
+      change(photo,imageUrl(result.data.image_url));
+    }catch{setError('Upload failed. Retry or use an image URL.');}
+    finally{setBusy('');}
+  }
+  async function submit(e){
+    e.preventDefault();if(busy)return;
+    setError('');
+    const body=Object.fromEntries(Object.entries(form).map(([k,v])=>[k,typeof v==='string'?v.trim():v]));
+    if(body[photo]&&!/^(https?:\/\/|\/uploads\/)/i.test(body[photo]))return setError('Use an HTTP or HTTPS image link.');
+    if(pay&&body.upiEnabled&&(!body.upiId||!body.upiName))return setError('Enter the UPI ID and merchant name.');
+    if(!pay){
+      if(!body.title||!body.brand||!body.locationBranch||!body.cover)return setError('Enter a title, brand, branch and cover photo.');
+      for(const k of ['year','engineCC','powerHP','dailyRate','weekendSurgeRate','securityDeposit'])body[k]=Number(body[k]);
+      body.images=[body.cover,...(vehicle?.images||[]).slice(1)];delete body.cover;
+    }
+    setBusy('Saving…');
+    try{await save(body);}catch(err){setError(err.response?.data?.message||'Could not save changes. Please try again.');}
+    finally{setBusy('');}
+  }
+  return <form onSubmit={submit} className="panel editor">
+    <div className="line"><h2>{pay?'Payment settings':vehicle?'Edit vehicle':'Add vehicle'}</h2>{!pay&&<button type="button" disabled={!!busy} onClick={close}>Cancel</button>}</div>
+    <fieldset disabled={!!busy}>
+      {pay?<><label className="toggle wide"><input type="checkbox" checked={form.upiEnabled} onChange={e=>change('upiEnabled',e.target.checked)}/>Enable UPI payments</label>
+        {field('upiId','UPI ID',{optional:!form.upiEnabled})}{field('upiName','Merchant name',{optional:!form.upiEnabled})}
+        {field('upiDescription','Transaction description',{wide:true,optional:true})}
+        {field('paymentInstructions','Payment instructions',{wide:true,area:true,optional:true})}
+      </>:<>
+        {field('vehicleType','Vehicle type',{choices:Object.keys(types)})}
+        {field('category','Category',{choices:[...new Set([...types[form.vehicleType],form.category])]})}
+        {field('title','Listing title',{wide:true})}{field('brand','Brand')}{field('model','Model',{optional:true})}
+        {field('year','Year',{min:1885,max:new Date().getFullYear()+1})}{field('locationBranch','Pick-up branch')}
+        {field('engineCC','Engine (cc)',{min:vehicle?0:1,step:'any'})}{field('powerHP','Power (hp)',{min:vehicle?0:0.1,step:'any'})}
+        {field('transmission','Transmission',{choices:['Manual','Automatic','Quickshifter']})}
+        {field('securityDeposit','Security deposit (₹)',{min:vehicle?0:1,step:'any'})}
+        {field('dailyRate','Weekday / day (₹)',{min:1,step:'any'})}{field('weekendSurgeRate','Weekend / day (₹)',{min:1,step:'any'})}
+        {field('description','Description',{wide:true,area:true,optional:true})}
+      </>}
+      {field(photo,pay?'QR image URL':'Cover image URL',{optional:pay,wide:true,type:form[photo]?.startsWith('/uploads/')?'text':'url'})}
+      <div className="wide media">{form[photo]&&<img className={pay?'qr':''} alt={pay?'QR preview':'Cover preview'} src={imageUrl(form[photo])}/>}
+        <label className="upload"><Upload/>Upload {pay?'QR code':'photo'}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={upload}/></label>
+      </div>
+    </fieldset>
+    {error&&<p role="alert">{error}</p>}
+    <button className="primary" disabled={!!busy}>{busy||(pay?'Save payment settings':vehicle?'Save changes':'Add to fleet')}</button>
+  </form>;
+}
 
-  // Form State for Adding New Vehicle
-  const [formData, setFormData] = useState({
-    title: "",
-    brand: "",
-    model: "",
-    year: new Date().getFullYear(),
-    vehicleType: "Superbike",
-    category: BIKE_CATEGORIES[0],
-    description: "",
-    engineCC: 350,
-    powerHP: 35,
-    dailyRate: 2500,
-    weekendSurgeRate: 3000,
-    securityDeposit: 5000,
-    transmission: "Manual",
-    locationBranch: "Central Hub",
-    imageUrl: "",
+export function AdminPage({onPageChange}){
+  const {user,logout,vehicles,loading:loadingFleet,fetchVehicles,addVehicle,updateVehicle,deleteVehicle}=useContext(ApexContext);
+  const [tab,setTab]=useState('Overview'),[rows,setRows]=useState([]),[settings,setSettings]=useState(null);
+  const [busy,setBusy]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState('');
+  const [query,setQuery]=useState(''),[filter,setFilter]=useState('All'),[page,setPage]=useState(0);
+  const [edit,setEdit]=useState(null),[action,setAction]=useState(null),[saving,setSaving]=useState(false),[issue,setIssue]=useState('');
+  const [revision,refresh]=React.useReducer(n=>n+1,0);
+  const [now,setNow]=useState(Date.now);
+  useEffect(()=>{
+    const update=()=>setNow(Date.now());
+    const timer=setInterval(update,60000);
+    window.addEventListener('focus',update);
+    return ()=>{clearInterval(timer);window.removeEventListener('focus',update);};
+  },[]);
+  const today=dayKey(now);
+  const admin=user?.role==='admin';
+  const overview=tab==='Overview',fleet=tab==='Fleet',payments=tab==='Payments';
+  const resource=payments?'payment-settings':'bookings/all';
+  useEffect(()=>{
+    if(!admin)return;
+    const controller=new AbortController();
+    setBusy(true);setError('');
+    axios.get(api+resource,{...auth(),signal:controller.signal}).then(({data})=>{
+      if(controller.signal.aborted)return;
+      if(resource==='bookings/all'){
+        if(!Array.isArray(data))throw Error();
+        setRows(data);
+      }else setSettings(data);
+    }).catch(e=>{
+      if(!controller.signal.aborted)setError([401,403].includes(e.response?.status)?'Sign in with an admin account to continue.':'Could not load '+(resource==='bookings/all'?'bookings':'payment settings')+'. Please retry.');
+    }).finally(()=>{if(!controller.signal.aborted)setBusy(false);});
+    return ()=>controller.abort();
+  },[admin,revision,resource]);
+  useEffect(()=>{
+    if(!notice)return;
+    const timeout=setTimeout(()=>setNotice(''),5000);return ()=>clearTimeout(timeout);
+  },[notice]);
+  const home=()=>onPageChange('fleet');
+  if(!admin)return <div className="worAdmin"><style>{styles}</style><main className="frame"><h1>Admin access required</h1><button onClick={home}>Back to fleet</button></main></div>;
+  function navigate(next,status='All'){
+    setTab(next);setFilter(status);setQuery('');setPage(0);setEdit(null);setNotice('');
+    if(next==='Payments'&&!payments){setBusy(true);setSettings(null);}
+    if(payments&&next!=='Payments'){setBusy(true);setError('');}
+    window.scrollTo(0,0);
+  }
+  const pending=rows.filter(b=>b.status===statuses[0]);
+  const active=rows.filter(b=>b.status===statuses[2]);
+  const revenue=rows.reduce((n,b)=>n+(b.paymentStatus==='CONFIRMED'&&b.status!=='Cancelled'?(charge(b)??0):0),0);
+  const bikes=vehicles.filter(v=>v.vehicleType==='Superbike').length;
+  const days=Array.from({length:7},(_,i)=>{
+    const day=new Date(now+i*86400000);
+    return {day,count:rows.filter(b=>b.status==='Confirmed'&&dayKey(day)===dayKey(b.startDate)).length};
   });
-
-  const [previewImage, setPreviewImage] = useState("");
-  const [formSubmitting, setFormSubmitting] = useState(false);
-  const [formSuccess, setFormSuccess] = useState("");
-  const [formError, setFormError] = useState("");
-  const [searchInventory, setSearchInventory] = useState("");
-
-  // EDIT MODAL STATE
-  const [editingVehicle, setEditingVehicle] = useState(null);
-  const [editFormData, setEditFormData] = useState({});
-  const [editPreviewImage, setEditPreviewImage] = useState("");
-  const [editSubmitting, setEditSubmitting] = useState(false);
-  const [editSuccess, setEditSuccess] = useState("");
-  const [editError, setEditError] = useState("");
-
-  useEffect(() => {
-    fetchAllBookings();
-    fetchVehicles();
-    fetchPaymentSettings();
-  }, []);
-
-  const fetchPaymentSettings = async () => {
-    try {
-      const res = await axios.get("http://localhost:5000/api/payment-settings");
-      if (res.data) {
-        setPaymentSettings({
-          upiId: res.data.upiId || "",
-          upiName: res.data.upiName || "",
-          upiDescription: res.data.upiDescription || "ApexLease Vehicle Rental",
-          qrCodeImageUrl: res.data.qrCodeImageUrl || "",
-          paymentInstructions: res.data.paymentInstructions || "",
-          upiEnabled: res.data.upiEnabled !== false,
-        });
-        setPaymentQrPreview(res.data.qrCodeImageUrl || "");
+  const peak=Math.max(1,...days.map(d=>d.count));
+  const candidates=overview?(pending.length?pending.slice().reverse():rows):rows;
+  const bookings=candidates.filter(b=>matchesStatus(b,filter,today)&&search(query,b._id,identify(b),person(b),b.user?.email,b.vehicle?.title,b.vehicle?.locationBranch));
+  if(shifts.includes(filter))bookings.sort((a,b)=>new Date(a.endDate)-new Date(b.endDate));
+  const inventory=vehicles.filter(v=>(filter==='All'||v.vehicleType===filter)&&search(query,v.title,v.brand,v.model,v.locationBranch,v.category));
+  const list=fleet?inventory:bookings;
+  const current=Math.min(page,Math.max(0,Math.ceil(list.length/12)-1));
+  const shown=overview?list.slice(0,5):list.slice(current*12,current*12+12);
+  const openAction=value=>{setAction(value);setIssue('');};
+  async function apply(){
+    if(saving)return;
+    setSaving(true);setIssue('');
+    try{
+      if(action.remove){
+        await deleteVehicle(action.remove._id);setNotice('Vehicle removed.');
+      }else{
+        const {booking,status}=action;
+        const result=await axios.put(api+'bookings/'+booking._id+'/status',{status},auth());
+        if(result.data.status!==status)throw Error();
+        setRows(old=>old.map(b=>b._id===booking._id?{...b,status}:b));
+        setNotice(identify(booking)+' updated to '+status+'.');
       }
-    } catch (err) {
-      console.error("Failed to fetch payment settings:", err);
-    }
-  };
-
-  const handlePaymentSettingsSubmit = async (e) => {
-    e.preventDefault();
-    setPaymentSettingsLoading(true);
-    setPaymentSettingsSuccess("");
-    setPaymentSettingsError("");
-    try {
-      const token = localStorage.getItem("apexlease_token");
-      const res = await axios.put(
-        "http://localhost:5000/api/payment-settings",
-        paymentSettings,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        },
-      );
-      if (res.data.success) {
-        setPaymentSettingsSuccess("Payment settings updated successfully!");
-      }
-    } catch (err) {
-      setPaymentSettingsError(
-        err.response?.data?.message || "Failed to update payment settings",
-      );
-    } finally {
-      setPaymentSettingsLoading(false);
-    }
-  };
-
-  const handleQrUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    const localPreviewUrl = URL.createObjectURL(file);
-    setPaymentQrPreview(localPreviewUrl);
-
-    const body = new FormData();
-    body.append("vehicleImage", file); // Use same backend /upload single handler
-    try {
-      const res = await axios.post("http://localhost:5000/upload", body, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      if (res.data && res.data.image_url) {
-        setPaymentSettings((prev) => ({
-          ...prev,
-          qrCodeImageUrl: res.data.image_url,
-        }));
-      }
-    } catch (err) {
-      console.error("File upload server error:", err);
-      setPaymentSettings((prev) => ({
-        ...prev,
-        qrCodeImageUrl: localPreviewUrl,
-      }));
-    }
-  };
-
-  const fetchAllBookings = async () => {
-    setLoading(true);
-    try {
-      const token = localStorage.getItem("apexlease_token");
-      const res = await axios.get("http://localhost:5000/api/bookings/all", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      setBookings(res.data);
-    } catch (e) {
-      setBookings([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const updateStatus = async (bookingId, status) => {
-    try {
-      const token = localStorage.getItem("apexlease_token");
-      await axios.put(
-        `http://localhost:5000/api/bookings/${bookingId}/status`,
-        { status },
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        },
-      );
-      setBookings((prev) =>
-        prev.map((b) => (b._id === bookingId ? { ...b, status } : b)),
-      );
-    } catch (e) {
-      alert("Status update failed");
-    }
-  };
-
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => {
-      const updated = { ...prev, [name]: value };
-      if (name === "vehicleType") {
-        updated.category =
-          value === "Superbike" ? BIKE_CATEGORIES[0] : CAR_CATEGORIES[0];
-      }
-      return updated;
-    });
-  };
-
-  const handleImageUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    const localPreviewUrl = URL.createObjectURL(file);
-    setPreviewImage(localPreviewUrl);
-
-    const body = new FormData();
-    body.append("vehicleImage", file);
-    try {
-      const res = await axios.post("http://localhost:5000/upload", body, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      if (res.data && res.data.image_url) {
-        setFormData((prev) => ({ ...prev, imageUrl: res.data.image_url }));
-      }
-    } catch (err) {
-      console.error("File upload server error:", err);
-      setFormData((prev) => ({ ...prev, imageUrl: localPreviewUrl }));
-    }
-  };
-
-  const handleAddVehicleSubmit = async (e) => {
-    e.preventDefault();
-    setFormSubmitting(true);
-    setFormSuccess("");
-    setFormError("");
-
-    if (!formData.title || !formData.brand || !formData.dailyRate) {
-      setFormError("Please fill in Title, Brand, and Daily Rate.");
-      setFormSubmitting(false);
-      return;
-    }
-
-    const defaultImage =
-      formData.vehicleType === "Superbike"
-        ? "https://images.unsplash.com/photo-1568772585407-9361f9bf3a87?q=80&w=800&auto=format&fit=crop"
-        : "https://images.unsplash.com/photo-1614162692292-7ac56d7f7f1e?q=80&w=800&auto=format&fit=crop";
-
-    const payload = {
-      title: formData.title,
-      brand: formData.brand,
-      model: formData.model || formData.title,
-      year: Number(formData.year),
-      vehicleType: formData.vehicleType,
-      category: formData.category,
-      description: formData.description,
-      engineCC: Number(formData.engineCC),
-      powerHP: Number(formData.powerHP),
-      dailyRate: Number(formData.dailyRate),
-      weekendSurgeRate: Number(formData.weekendSurgeRate),
-      securityDeposit: Number(formData.securityDeposit),
-      transmission: formData.transmission,
-      locationBranch: formData.locationBranch,
-      images: [formData.imageUrl ? formData.imageUrl.trim() : defaultImage],
-    };
-
-    try {
-      await addVehicle(payload);
-      setFormSuccess(`Successfully added "${formData.title}" to the fleet!`);
-      setPreviewImage("");
-      setFormData({
-        title: "",
-        brand: "",
-        model: "",
-        year: new Date().getFullYear(),
-        vehicleType: "Superbike",
-        category: BIKE_CATEGORIES[0],
-        description: "",
-        engineCC: 350,
-        powerHP: 35,
-        dailyRate: 2500,
-        weekendSurgeRate: 3000,
-        securityDeposit: 5000,
-        transmission: "Manual",
-        locationBranch: "Central Hub",
-        imageUrl: "",
-      });
-    } catch (err) {
-      setFormError(
-        err.response?.data?.message || "Failed to add vehicle to fleet.",
-      );
-    } finally {
-      setFormSubmitting(false);
-    }
-  };
-
-  // EDIT VEHICLE HANDLERS
-  const handleStartEdit = (vehicle) => {
-    setEditingVehicle(vehicle);
-    setEditFormData({
-      title: vehicle.title || "",
-      brand: vehicle.brand || "",
-      model: vehicle.model || "",
-      year: vehicle.year || new Date().getFullYear(),
-      vehicleType: vehicle.vehicleType || "Superbike",
-      category: vehicle.category || BIKE_CATEGORIES[0],
-      description: vehicle.description || "",
-      engineCC: vehicle.engineCC || 350,
-      powerHP: vehicle.powerHP || 35,
-      dailyRate: vehicle.dailyRate || 2500,
-      weekendSurgeRate: vehicle.weekendSurgeRate || 3000,
-      securityDeposit: vehicle.securityDeposit || 5000,
-      transmission: vehicle.transmission || "Manual",
-      locationBranch: vehicle.locationBranch || "Central Hub",
-      imageUrl: vehicle.images?.[0] || "",
-    });
-    setEditPreviewImage(vehicle.images?.[0] || "");
-    setEditSuccess("");
-    setEditError("");
-  };
-
-  const handleEditInputChange = (e) => {
-    const { name, value } = e.target;
-    setEditFormData((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const handleEditImageUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    const localUrl = URL.createObjectURL(file);
-    setEditPreviewImage(localUrl);
-
-    const body = new FormData();
-    body.append("vehicleImage", file);
-    try {
-      const res = await axios.post("http://localhost:5000/upload", body, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      if (res.data && res.data.image_url) {
-        setEditFormData((prev) => ({ ...prev, imageUrl: res.data.image_url }));
-      }
-    } catch (err) {
-      setEditFormData((prev) => ({ ...prev, imageUrl: localUrl }));
-    }
-  };
-
-  const handleUpdateVehicleSubmit = async (e) => {
-    e.preventDefault();
-    if (!editingVehicle) return;
-    setEditSubmitting(true);
-    setEditSuccess("");
-    setEditError("");
-
-    const payload = {
-      title: editFormData.title,
-      brand: editFormData.brand,
-      model: editFormData.model,
-      year: Number(editFormData.year),
-      vehicleType: editFormData.vehicleType,
-      category: editFormData.category,
-      description: editFormData.description,
-      engineCC: Number(editFormData.engineCC),
-      powerHP: Number(editFormData.powerHP),
-      dailyRate: Number(editFormData.dailyRate),
-      weekendSurgeRate: Number(editFormData.weekendSurgeRate),
-      securityDeposit: Number(editFormData.securityDeposit),
-      transmission: editFormData.transmission,
-      locationBranch: editFormData.locationBranch,
-      images: [
-        editFormData.imageUrl
-          ? editFormData.imageUrl.trim()
-          : editingVehicle.images[0],
-      ],
-    };
-
-    try {
-      await updateVehicle(editingVehicle._id, payload);
-      setEditSuccess("Vehicle updated successfully!");
-      setTimeout(() => {
-        setEditingVehicle(null);
-      }, 1000);
-    } catch (err) {
-      setEditError(
-        err.response?.data?.message || "Failed to update vehicle details",
-      );
-    } finally {
-      setEditSubmitting(false);
-    }
-  };
-
-  const handleDeleteVehicle = async (id, title) => {
-    if (
-      window.confirm(
-        `Are you sure you want to delete "${title}" from the fleet?`,
-      )
-    ) {
-      try {
-        await deleteVehicle(id);
-      } catch (err) {
-        alert("Failed to delete vehicle");
-      }
-    }
-  };
-
-  const totalRevenue = bookings
-    .filter((b) =>
-      ["Confirmed", "Active (Rented)", "Completed"].includes(b.status),
-    )
-    .reduce((s, b) => s + b.totalCost, 0);
-  const activeCount = bookings.filter(
-    (b) => b.status === "Active (Rented)",
-  ).length;
-  const pendingCount = bookings.filter(
-    (b) => b.status === "Pending Approval",
-  ).length;
-
-  const formatDate = (d) =>
-    new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-
-  const filteredInventory = searchInventory
-    ? vehicles.filter(
-        (v) =>
-          v.title.toLowerCase().includes(searchInventory.toLowerCase()) ||
-          v.brand.toLowerCase().includes(searchInventory.toLowerCase()),
-      )
-    : vehicles;
-
-  const filteredBikes = filteredInventory.filter(
-    (v) => v.vehicleType === "Superbike",
-  );
-  const filteredCars = filteredInventory.filter((v) => v.vehicleType === "Car");
-
-  return (
-    <div style={{ backgroundColor: "#0F1115", minHeight: "100vh" }}>
-      <ApexNavbar onDashboard={onPageChange} activePage="admin" />
-
-      <div className="apex-container" style={{ padding: "40px 24px 80px" }}>
-        <div
-          style={{
-            marginBottom: "28px",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "16px",
-          }}
-        >
-          <div>
-            <h1
-              style={{
-                fontSize: "2rem",
-                fontWeight: "800",
-                color: "#FFFFFF",
-                fontFamily: "Outfit, sans-serif",
-                marginBottom: "6px",
-              }}
-            >
-              ⚙️ Fleet Management Console
-            </h1>
-            <p style={{ color: "#ae3c1a" }}>
-              Manage your fleet, pricing, availability, images, and reservations
-              — all in one place.
-            </p>
-          </div>
-
-          {/* Navigation Tabs */}
-          <div
-            style={{
-              display: "flex",
-              gap: "8px",
-              backgroundColor: "#181B20",
-              border: "1px solid #2D333F",
-              padding: "6px",
-              borderRadius: "12px",
-            }}
-          >
-            <button
-              onClick={() => setActiveTab("bookings")}
-              style={{
-                padding: "8px 16px",
-                borderRadius: "8px",
-                border: "none",
-                backgroundColor:
-                  activeTab === "bookings" ? "#E08E45" : "transparent",
-                color: activeTab === "bookings" ? "#0F1115" : "#94A3B8",
-                fontWeight: "700",
-                cursor: "pointer",
-                fontSize: "0.85rem",
-                fontFamily: "Outfit, sans-serif",
-              }}
-            >
-              📋 Reservations ({bookings.length})
-            </button>
-            <button
-              onClick={() => setActiveTab("add-vehicle")}
-              style={{
-                padding: "8px 16px",
-                borderRadius: "8px",
-                border: "none",
-                backgroundColor:
-                  activeTab === "add-vehicle" ? "#E08E45" : "transparent",
-                color: activeTab === "add-vehicle" ? "#0F1115" : "#94A3B8",
-                fontWeight: "700",
-                cursor: "pointer",
-                fontSize: "0.85rem",
-                fontFamily: "Outfit, sans-serif",
-                display: "flex",
-                alignItems: "center",
-                gap: "6px",
-              }}
-            >
-              <PlusCircle size={14} /> Add Bike / Car
-            </button>
-            <button
-              onClick={() => setActiveTab("inventory")}
-              style={{
-                padding: "8px 16px",
-                borderRadius: "8px",
-                border: "none",
-                backgroundColor:
-                  activeTab === "inventory" ? "#E08E45" : "transparent",
-                color: activeTab === "inventory" ? "#0F1115" : "#94A3B8",
-                fontWeight: "700",
-                cursor: "pointer",
-                fontSize: "0.85rem",
-                fontFamily: "Outfit, sans-serif",
-              }}
-            >
-              🏁 Manage Listings ({vehicles.length})
-            </button>
-            <button
-              onClick={() => setActiveTab("payment-settings")}
-              style={{
-                padding: "8px 16px",
-                borderRadius: "8px",
-                border: "none",
-                backgroundColor:
-                  activeTab === "payment-settings" ? "#E08E45" : "transparent",
-                color: activeTab === "payment-settings" ? "#0F1115" : "#94A3B8",
-                fontWeight: "700",
-                cursor: "pointer",
-                fontSize: "0.85rem",
-                fontFamily: "Outfit, sans-serif",
-                display: "flex",
-                alignItems: "center",
-                gap: "6px",
-              }}
-            >
-              🪙 UPI & QR Settings
-            </button>
-          </div>
-        </div>
-
-        {/* TAB 1: RESERVATIONS OVERVIEW */}
-        {activeTab === "bookings" && (
-          <>
-            {/* KPI Cards */}
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                gap: "16px",
-                marginBottom: "32px",
-              }}
-            >
-              {[
-                {
-                  label: "Total Bookings",
-                  value: bookings.length,
-                  color: "#E08E45",
-                },
-                {
-                  label: "Active Rentals",
-                  value: activeCount,
-                  color: "#00FF88",
-                },
-                {
-                  label: "Pending Approval",
-                  value: pendingCount,
-                  color: "#F59E0B",
-                },
-                {
-                  label: "Revenue (Est.)",
-                  value: `₹${totalRevenue.toFixed(0)}`,
-                  color: "#E08E45",
-                },
-              ].map((k) => (
-                <div
-                  key={k.label}
-                  style={{
-                    backgroundColor: "#181B20",
-                    border: "1px solid #2D333F",
-                    borderRadius: "12px",
-                    padding: "20px",
-                  }}
-                >
-                  <div
-                    style={{
-                      fontSize: "0.78rem",
-                      color: "#94A3B8",
-                      fontWeight: "600",
-                      textTransform: "uppercase",
-                      letterSpacing: "0.5px",
-                      marginBottom: "10px",
-                    }}
-                  >
-                    {k.label}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: "1.8rem",
-                      fontWeight: "800",
-                      color: k.color,
-                      fontFamily: "Outfit, sans-serif",
-                    }}
-                  >
-                    {k.value}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Bookings Table */}
-            <div
-              style={{
-                backgroundColor: "#181B20",
-                border: "1px solid #2D333F",
-                borderRadius: "14px",
-                overflow: "hidden",
-              }}
-            >
-              <div
-                style={{
-                  padding: "18px 22px",
-                  borderBottom: "1px solid #2D333F",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                }}
-              >
-                <h3
-                  style={{
-                    color: "#FFFFFF",
-                    fontWeight: "700",
-                    fontFamily: "Outfit, sans-serif",
-                  }}
-                >
-                  All Reservations
-                </h3>
-                <button
-                  onClick={fetchAllBookings}
-                  style={{
-                    background: "none",
-                    border: "1px solid #2D333F",
-                    color: "#94A3B8",
-                    padding: "7px 14px",
-                    borderRadius: "8px",
-                    cursor: "pointer",
-                    fontSize: "0.82rem",
-                    fontWeight: "600",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "6px",
-                  }}
-                >
-                  <RefreshCw size={12} /> Refresh
-                </button>
-                <button
-                  onClick={() => {
-                    const csvHeaders = [
-                      "Vehicle",
-                      "Dates",
-                      "Days",
-                      "Cost (₹)",
-                      "Status",
-                      "Customer",
-                    ];
-                    const rows = bookings.map((b) =>
-                      [
-                        b.vehicle?.title || "",
-                        `${formatDate(b.startDate)} → ${formatDate(b.endDate)}`,
-                        b.totalDays,
-                        b.totalCost,
-                        b.status,
-                        b.user?.name || b.user?.email || "",
-                      ].join(","),
-                    );
-                    const csvContent = [csvHeaders.join(","), ...rows].join(
-                      "\n",
-                    );
-                    const blob = new Blob([csvContent], {
-                      type: "text/csv;charset=utf-8;",
-                    });
-                    const url = URL.createObjectURL(blob);
-                    const link = document.createElement("a");
-                    link.href = url;
-                    link.setAttribute("download", "all_reservations.csv");
-                    document.body.appendChild(link);
-                    link.click();
-                    document.body.removeChild(link);
-                  }}
-                  style={{
-                    background: "none",
-                    border: "1px solid #2D333F",
-                    color: "#94A3B8",
-                    padding: "7px 14px",
-                    borderRadius: "8px",
-                    cursor: "pointer",
-                    fontSize: "0.82rem",
-                    fontWeight: "600",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "6px",
-                  }}
-                >
-                  <Download size={12} /> CSV
-                </button>
-              </div>
-
-              {loading ? (
-                <div
-                  style={{
-                    padding: "40px",
-                    textAlign: "center",
-                    color: "#94A3B8",
-                  }}
-                >
-                  Loading fleet bookings...
-                </div>
-              ) : bookings.length === 0 ? (
-                <div
-                  style={{
-                    padding: "40px",
-                    textAlign: "center",
-                    color: "#94A3B8",
-                  }}
-                >
-                  No bookings in system yet.
-                </div>
-              ) : (
-                <div style={{ overflowX: "auto" }}>
-                  <table
-                    style={{
-                      width: "100%",
-                      borderCollapse: "collapse",
-                      fontSize: "0.88rem",
-                    }}
-                  >
-                    <thead>
-                      <tr style={{ borderBottom: "1px solid #2D333F" }}>
-                        {[
-                          "Person Name",
-                          "Vehicle",
-                          "Dates",
-                          "Days",
-                          "Cost (₹)",
-                          "Status",
-                          "Update Status",
-                        ].map((h) => (
-                          <th
-                            key={h}
-                            style={{
-                              padding: "12px 18px",
-                              textAlign: "left",
-                              color: "#94A3B8",
-                              fontWeight: "600",
-                              fontSize: "0.78rem",
-                              textTransform: "uppercase",
-                              letterSpacing: "0.5px",
-                            }}
-                          >
-                            {h}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {bookings.map((b) => (
-                        <tr
-                          key={b._id}
-                          style={{ borderBottom: "1px solid #2D333F" }}
-                          onMouseEnter={(e) =>
-                            (e.currentTarget.style.backgroundColor = "#20242B")
-                          }
-                          onMouseLeave={(e) =>
-                            (e.currentTarget.style.backgroundColor =
-                              "transparent")
-                          }
-                        >
-                          <td
-                            style={{
-                              padding: "14px 18px",
-                              color: "#E08E45",
-                              fontWeight: "600",
-                            }}
-                          >
-                            {b.user?.name || b.user?.email || "Unknown"}
-                          </td>
-                          <td
-                            style={{
-                              padding: "14px 18px",
-                              color: "#FFFFFF",
-                              fontWeight: "600",
-                            }}
-                          >
-                            {b.vehicle?.title || "—"}
-                          </td>
-                          <td
-                            style={{ padding: "14px 18px", color: "#94A3B8" }}
-                          >
-                            {formatDate(b.startDate)} → {formatDate(b.endDate)}
-                          </td>
-                          <td
-                            style={{ padding: "14px 18px", color: "#FFFFFF" }}
-                          >
-                            {b.totalDays}
-                          </td>
-                          <td
-                            style={{
-                              padding: "14px 18px",
-                              color: "#E08E45",
-                              fontWeight: "700",
-                            }}
-                          >
-                            ₹{b.totalCost}
-                          </td>
-                          <td style={{ padding: "14px 18px" }}>
-                            <span
-                              style={{
-                                backgroundColor: `${STATUS_COLOR[b.status]}15`,
-                                color: STATUS_COLOR[b.status],
-                                border: `1px solid ${STATUS_COLOR[b.status]}40`,
-                                padding: "4px 10px",
-                                borderRadius: "6px",
-                                fontSize: "0.75rem",
-                                fontWeight: "700",
-                              }}
-                            >
-                              {b.status}
-                            </span>
-                          </td>
-                          <td style={{ padding: "14px 18px" }}>
-                            <select
-                              value={b.status}
-                              onChange={(e) =>
-                                updateStatus(b._id, e.target.value)
-                              }
-                              style={{
-                                padding: "7px 12px",
-                                borderRadius: "8px",
-                                border: "1px solid #2D333F",
-                                backgroundColor: "#20242B",
-                                color: "#FFF",
-                                fontSize: "0.82rem",
-                                cursor: "pointer",
-                              }}
-                            >
-                              {STATUS_OPTIONS.map((s) => (
-                                <option key={s} value={s}>
-                                  {s}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </>
-        )}
-
-        {/* TAB 2: ADD NEW VEHICLE FORM */}
-        {activeTab === "add-vehicle" && (
-          <div
-            style={{
-              backgroundColor: "#181B20",
-              border: "1px solid #2D333F",
-              borderRadius: "16px",
-              padding: "32px",
-              maxWidth: "800px",
-              margin: "0 auto",
-            }}
-          >
-            <h2
-              style={{
-                color: "#FFFFFF",
-                fontSize: "1.4rem",
-                fontWeight: "700",
-                fontFamily: "Outfit, sans-serif",
-                marginBottom: "8px",
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-              }}
-            >
-              <PlusCircle color="#E08E45" /> Add New Bike or Car to Listings
-            </h2>
-            <p
-              style={{
-                color: "#94A3B8",
-                fontSize: "0.9rem",
-                marginBottom: "24px",
-              }}
-            >
-              Manually add new motorcycles or cars with custom image,
-              description, rates (₹), and tags.
-            </p>
-
-            {formSuccess && (
-              <div
-                style={{
-                  backgroundColor: "rgba(224,142,69,0.1)",
-                  border: "1px solid rgba(224,142,69,0.3)",
-                  color: "#E08E45",
-                  padding: "12px 16px",
-                  borderRadius: "10px",
-                  marginBottom: "20px",
-                  fontSize: "0.9rem",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "8px",
-                }}
-              >
-                <CheckCircle size={18} /> {formSuccess}
-              </div>
-            )}
-
-            {formError && (
-              <div
-                style={{
-                  backgroundColor: "rgba(255,46,84,0.1)",
-                  border: "1px solid rgba(255,46,84,0.3)",
-                  color: "#FF2E54",
-                  padding: "12px 16px",
-                  borderRadius: "10px",
-                  marginBottom: "20px",
-                  fontSize: "0.9rem",
-                }}
-              >
-                ⚠️ {formError}
-              </div>
-            )}
-
-            <form onSubmit={handleAddVehicleSubmit}>
-              {/* Type and Brand Row */}
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr 1fr",
-                  gap: "16px",
-                  marginBottom: "16px",
-                }}
-              >
-                <div>
-                  <label
-                    style={{
-                      color: "#94A3B8",
-                      fontSize: "0.78rem",
-                      fontWeight: "700",
-                      textTransform: "uppercase",
-                      display: "block",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    Item Type *
-                  </label>
-                  <select
-                    name="vehicleType"
-                    value={formData.vehicleType}
-                    onChange={handleInputChange}
-                    style={{
-                      width: "100%",
-                      padding: "11px",
-                      borderRadius: "8px",
-                      backgroundColor: "#20242B",
-                      border: "1px solid #2D333F",
-                      color: "#FFF",
-                      fontSize: "0.9rem",
-                    }}
-                  >
-                    <option value="Superbike">🏍 Bike (Motorcycle)</option>
-                    <option value="Car">🏎 Car</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label
-                    style={{
-                      color: "#94A3B8",
-                      fontSize: "0.78rem",
-                      fontWeight: "700",
-                      textTransform: "uppercase",
-                      display: "block",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    Brand / Manufacturer *
-                  </label>
-                  <input
-                    type="text"
-                    name="brand"
-                    placeholder="e.g. Royal Enfield, BMW, Mahindra"
-                    value={formData.brand}
-                    onChange={handleInputChange}
-                    style={{
-                      width: "100%",
-                      padding: "11px",
-                      borderRadius: "8px",
-                      backgroundColor: "#20242B",
-                      border: "1px solid #2D333F",
-                      color: "#FFF",
-                      fontSize: "0.9rem",
-                    }}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label
-                    style={{
-                      color: "#94A3B8",
-                      fontSize: "0.78rem",
-                      fontWeight: "700",
-                      textTransform: "uppercase",
-                      display: "block",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    Category / Tag *
-                  </label>
-                  <select
-                    name="category"
-                    value={formData.category}
-                    onChange={handleInputChange}
-                    style={{
-                      width: "100%",
-                      padding: "11px",
-                      borderRadius: "8px",
-                      backgroundColor: "#20242B",
-                      border: "1px solid #2D333F",
-                      color: "#FFF",
-                      fontSize: "0.9rem",
-                    }}
-                  >
-                    {(formData.vehicleType === "Superbike"
-                      ? BIKE_CATEGORIES
-                      : CAR_CATEGORIES
-                    ).map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Title, Model, Year Row */}
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "2fr 1fr 1fr",
-                  gap: "16px",
-                  marginBottom: "16px",
-                }}
-              >
-                <div>
-                  <label
-                    style={{
-                      color: "#94A3B8",
-                      fontSize: "0.78rem",
-                      fontWeight: "700",
-                      textTransform: "uppercase",
-                      display: "block",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    Title / Display Name *
-                  </label>
-                  <input
-                    type="text"
-                    name="title"
-                    placeholder="e.g. Royal Enfield Himalayan 450 Touring"
-                    value={formData.title}
-                    onChange={handleInputChange}
-                    style={{
-                      width: "100%",
-                      padding: "11px",
-                      borderRadius: "8px",
-                      backgroundColor: "#20242B",
-                      border: "1px solid #2D333F",
-                      color: "#FFF",
-                      fontSize: "0.9rem",
-                    }}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label
-                    style={{
-                      color: "#94A3B8",
-                      fontSize: "0.78rem",
-                      fontWeight: "700",
-                      textTransform: "uppercase",
-                      display: "block",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    Model
-                  </label>
-                  <input
-                    type="text"
-                    name="model"
-                    placeholder="e.g. Himalayan 450"
-                    value={formData.model}
-                    onChange={handleInputChange}
-                    style={{
-                      width: "100%",
-                      padding: "11px",
-                      borderRadius: "8px",
-                      backgroundColor: "#20242B",
-                      border: "1px solid #2D333F",
-                      color: "#FFF",
-                      fontSize: "0.9rem",
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    style={{
-                      color: "#94A3B8",
-                      fontSize: "0.78rem",
-                      fontWeight: "700",
-                      textTransform: "uppercase",
-                      display: "block",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    Year
-                  </label>
-                  <input
-                    type="number"
-                    name="year"
-                    value={formData.year}
-                    onChange={handleInputChange}
-                    style={{
-                      width: "100%",
-                      padding: "11px",
-                      borderRadius: "8px",
-                      backgroundColor: "#20242B",
-                      border: "1px solid #2D333F",
-                      color: "#FFF",
-                      fontSize: "0.9rem",
-                    }}
-                  />
-                </div>
-              </div>
-
-              {/* DESCRIPTION PART */}
-              <div style={{ marginBottom: "20px" }}>
-                <label
-                  style={{
-                    color: "#94A3B8",
-                    fontSize: "0.78rem",
-                    fontWeight: "700",
-                    textTransform: "uppercase",
-                    display: "block",
-                    marginBottom: "6px",
-                  }}
-                >
-                  <FileText size={12} style={{ marginRight: "4px" }} />{" "}
-                  Description (Full Details Visible to All Users)
-                </label>
-                <textarea
-                  name="description"
-                  rows={4}
-                  placeholder="Enter full description, touring features, highway range, specs, and inclusions..."
-                  value={formData.description}
-                  onChange={handleInputChange}
-                  style={{
-                    width: "100%",
-                    padding: "11px",
-                    borderRadius: "8px",
-                    backgroundColor: "#20242B",
-                    border: "1px solid #2D333F",
-                    color: "#FFF",
-                    fontSize: "0.9rem",
-                    resize: "vertical",
-                  }}
-                />
-              </div>
-
-              {/* IMAGE SELECTION */}
-              <div
-                style={{
-                  backgroundColor: "#20242B",
-                  border: "1px dashed #2D333F",
-                  borderRadius: "12px",
-                  padding: "18px",
-                  marginBottom: "20px",
-                }}
-              >
-                <label
-                  style={{
-                    color: "#E08E45",
-                    fontSize: "0.85rem",
-                    fontWeight: "700",
-                    textTransform: "uppercase",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "6px",
-                    marginBottom: "10px",
-                  }}
-                >
-                  <Image size={16} /> Vehicle Image (Upload File or Paste URL)
-                </label>
-
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr",
-                    gap: "14px",
-                    alignItems: "center",
-                  }}
-                >
-                  <div>
-                    <label
-                      style={{
-                        color: "#94A3B8",
-                        fontSize: "0.75rem",
-                        display: "block",
-                        marginBottom: "4px",
-                      }}
-                    >
-                      Upload Image File from Device
-                    </label>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleImageUpload}
-                      style={{ color: "#94A3B8", fontSize: "0.82rem" }}
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      style={{
-                        color: "#94A3B8",
-                        fontSize: "0.75rem",
-                        display: "block",
-                        marginBottom: "4px",
-                      }}
-                    >
-                      Or Paste Image Web URL
-                    </label>
-                    <input
-                      type="url"
-                      name="imageUrl"
-                      placeholder="https://images.unsplash.com/..."
-                      value={formData.imageUrl}
-                      onChange={handleInputChange}
-                      style={{
-                        width: "100%",
-                        padding: "10px",
-                        borderRadius: "6px",
-                        backgroundColor: "#181B20",
-                        border: "1px solid #2D333F",
-                        color: "#FFF",
-                        fontSize: "0.85rem",
-                      }}
-                    />
-                  </div>
-                </div>
-
-                {(formData.imageUrl || previewImage) && (
-                  <div
-                    style={{
-                      marginTop: "14px",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "12px",
-                    }}
-                  >
-                    <img
-                      src={previewImage || formData.imageUrl}
-                      alt="Preview"
-                      style={{
-                        width: "90px",
-                        height: "60px",
-                        objectFit: "cover",
-                        borderRadius: "6px",
-                        border: "1px solid #E08E45",
-                      }}
-                    />
-                    <div>
-                      <span
-                        style={{
-                          color: "#00FF88",
-                          fontSize: "0.82rem",
-                          fontWeight: "700",
-                          display: "block",
-                        }}
-                      >
-                        ✓ Live Image Preview
-                      </span>
-                      <span style={{ color: "#94A3B8", fontSize: "0.74rem" }}>
-                        {formData.imageUrl.includes("/uploads/")
-                          ? "Stored in local server uploads folder"
-                          : "Web URL linked"}
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Rates Row in INR */}
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr 1fr",
-                  gap: "16px",
-                  marginBottom: "16px",
-                }}
-              >
-                <div>
-                  <label
-                    style={{
-                      color: "#94A3B8",
-                      fontSize: "0.78rem",
-                      fontWeight: "700",
-                      textTransform: "uppercase",
-                      display: "block",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    Daily Rate (₹/day) *
-                  </label>
-                  <input
-                    type="number"
-                    name="dailyRate"
-                    placeholder="e.g. 2500"
-                    value={formData.dailyRate}
-                    onChange={handleInputChange}
-                    style={{
-                      width: "100%",
-                      padding: "11px",
-                      borderRadius: "8px",
-                      backgroundColor: "#20242B",
-                      border: "1px solid #2D333F",
-                      color: "#FFF",
-                      fontSize: "0.9rem",
-                    }}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label
-                    style={{
-                      color: "#94A3B8",
-                      fontSize: "0.78rem",
-                      fontWeight: "700",
-                      textTransform: "uppercase",
-                      display: "block",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    Weekend Surge Rate (₹/day)
-                  </label>
-                  <input
-                    type="number"
-                    name="weekendSurgeRate"
-                    placeholder="e.g. 3000"
-                    value={formData.weekendSurgeRate}
-                    onChange={handleInputChange}
-                    style={{
-                      width: "100%",
-                      padding: "11px",
-                      borderRadius: "8px",
-                      backgroundColor: "#20242B",
-                      border: "1px solid #2D333F",
-                      color: "#FFF",
-                      fontSize: "0.9rem",
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    style={{
-                      color: "#94A3B8",
-                      fontSize: "0.78rem",
-                      fontWeight: "700",
-                      textTransform: "uppercase",
-                      display: "block",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    Security Deposit (₹)
-                  </label>
-                  <input
-                    type="number"
-                    name="securityDeposit"
-                    placeholder="e.g. 5000"
-                    value={formData.securityDeposit}
-                    onChange={handleInputChange}
-                    style={{
-                      width: "100%",
-                      padding: "11px",
-                      borderRadius: "8px",
-                      backgroundColor: "#20242B",
-                      border: "1px solid #2D333F",
-                      color: "#FFF",
-                      fontSize: "0.9rem",
-                    }}
-                  />
-                </div>
-              </div>
-
-              {/* Specs & Branch Row */}
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr 1fr 1fr",
-                  gap: "16px",
-                  marginBottom: "24px",
-                }}
-              >
-                <div>
-                  <label
-                    style={{
-                      color: "#94A3B8",
-                      fontSize: "0.78rem",
-                      fontWeight: "700",
-                      textTransform: "uppercase",
-                      display: "block",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    Engine CC
-                  </label>
-                  <input
-                    type="number"
-                    name="engineCC"
-                    value={formData.engineCC}
-                    onChange={handleInputChange}
-                    style={{
-                      width: "100%",
-                      padding: "11px",
-                      borderRadius: "8px",
-                      backgroundColor: "#20242B",
-                      border: "1px solid #2D333F",
-                      color: "#FFF",
-                      fontSize: "0.9rem",
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    style={{
-                      color: "#94A3B8",
-                      fontSize: "0.78rem",
-                      fontWeight: "700",
-                      textTransform: "uppercase",
-                      display: "block",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    Power (HP)
-                  </label>
-                  <input
-                    type="number"
-                    name="powerHP"
-                    value={formData.powerHP}
-                    onChange={handleInputChange}
-                    style={{
-                      width: "100%",
-                      padding: "11px",
-                      borderRadius: "8px",
-                      backgroundColor: "#20242B",
-                      border: "1px solid #2D333F",
-                      color: "#FFF",
-                      fontSize: "0.9rem",
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    style={{
-                      color: "#94A3B8",
-                      fontSize: "0.78rem",
-                      fontWeight: "700",
-                      textTransform: "uppercase",
-                      display: "block",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    Transmission
-                  </label>
-                  <select
-                    name="transmission"
-                    value={formData.transmission}
-                    onChange={handleInputChange}
-                    style={{
-                      width: "100%",
-                      padding: "11px",
-                      borderRadius: "8px",
-                      backgroundColor: "#20242B",
-                      border: "1px solid #2D333F",
-                      color: "#FFF",
-                      fontSize: "0.9rem",
-                    }}
-                  >
-                    <option value="Manual">Manual</option>
-                    <option value="Quickshifter">Quickshifter</option>
-                    <option value="Automatic">Automatic</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label
-                    style={{
-                      color: "#94A3B8",
-                      fontSize: "0.78rem",
-                      fontWeight: "700",
-                      textTransform: "uppercase",
-                      display: "block",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    Branch Hub
-                  </label>
-                  <select
-                    name="locationBranch"
-                    value={formData.locationBranch}
-                    onChange={handleInputChange}
-                    style={{
-                      width: "100%",
-                      padding: "11px",
-                      borderRadius: "8px",
-                      backgroundColor: "#20242B",
-                      border: "1px solid #2D333F",
-                      color: "#FFF",
-                      fontSize: "0.9rem",
-                    }}
-                  >
-                    <option value="Central Hub">Central Hub</option>
-                    <option value="Downtown Apex Hub">Downtown Apex Hub</option>
-                    <option value="Highway Express Terminal">
-                      Highway Express Terminal
-                    </option>
-                    <option value="North Coast Hub">North Coast Hub</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Submit Button */}
-              <button
-                type="submit"
-                disabled={formSubmitting}
-                style={{
-                  width: "100%",
-                  backgroundColor: "#E08E45",
-                  color: "#0F1115",
-                  border: "none",
-                  padding: "14px",
-                  borderRadius: "10px",
-                  fontWeight: "700",
-                  fontSize: "1rem",
-                  cursor: "pointer",
-                  fontFamily: "Outfit, sans-serif",
-                  letterSpacing: "0.5px",
-                }}
-              >
-                {formSubmitting
-                  ? "Adding Vehicle to Fleet..."
-                  : "🚀 Publish Item to Website Listings (in ₹)"}
-              </button>
-            </form>
-          </div>
-        )}
-
-        {/* TAB 3: FLEET INVENTORY & EDIT LISTINGS */}
-        {activeTab === "inventory" && (
-          <div>
-            {/* Search + Filter Buttons Header */}
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: "28px",
-                flexWrap: "wrap",
-                gap: "12px",
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  gap: "10px",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                }}
-              >
-                <button
-                  onClick={() => setInventoryFilter("all")}
-                  style={{
-                    padding: "8px 18px",
-                    borderRadius: "20px",
-                    border:
-                      inventoryFilter === "all"
-                        ? "1px solid #E08E45"
-                        : "1px solid #2D333F",
-                    backgroundColor:
-                      inventoryFilter === "all" ? "#E08E45" : "#20242B",
-                    color: inventoryFilter === "all" ? "#0F1115" : "#94A3B8",
-                    fontSize: "0.82rem",
-                    fontWeight: "700",
-                    cursor: "pointer",
-                    fontFamily: "Outfit, sans-serif",
-                    transition: "all 0.2s",
-                  }}
-                >
-                  ALL FLEET ({filteredInventory.length})
-                </button>
-                <button
-                  onClick={() => setInventoryFilter("bikes")}
-                  style={{
-                    padding: "8px 18px",
-                    borderRadius: "20px",
-                    border:
-                      inventoryFilter === "bikes"
-                        ? "1px solid #818CF8"
-                        : "1px solid rgba(99,102,241,0.3)",
-                    backgroundColor:
-                      inventoryFilter === "bikes"
-                        ? "#818CF8"
-                        : "rgba(99,102,241,0.12)",
-                    color: inventoryFilter === "bikes" ? "#0F1115" : "#818CF8",
-                    fontSize: "0.82rem",
-                    fontWeight: "700",
-                    cursor: "pointer",
-                    fontFamily: "Outfit, sans-serif",
-                    transition: "all 0.2s",
-                  }}
-                >
-                  🏍 BIKES ({filteredBikes.length})
-                </button>
-                <button
-                  onClick={() => setInventoryFilter("cars")}
-                  style={{
-                    padding: "8px 18px",
-                    borderRadius: "20px",
-                    border:
-                      inventoryFilter === "cars"
-                        ? "1px solid #2DD4BF"
-                        : "1px solid rgba(20,184,166,0.3)",
-                    backgroundColor:
-                      inventoryFilter === "cars"
-                        ? "#2DD4BF"
-                        : "rgba(20,184,166,0.12)",
-                    color: inventoryFilter === "cars" ? "#0F1115" : "#2DD4BF",
-                    fontSize: "0.82rem",
-                    fontWeight: "700",
-                    cursor: "pointer",
-                    fontFamily: "Outfit, sans-serif",
-                    transition: "all 0.2s",
-                  }}
-                >
-                  🏎 CARS ({filteredCars.length})
-                </button>
-              </div>
-              <input
-                type="text"
-                placeholder="Search by title or brand..."
-                value={searchInventory}
-                onChange={(e) => setSearchInventory(e.target.value)}
-                style={{
-                  padding: "9px 16px",
-                  borderRadius: "8px",
-                  backgroundColor: "#20242B",
-                  border: "1px solid #2D333F",
-                  color: "#FFF",
-                  fontSize: "0.88rem",
-                  width: "260px",
-                }}
-              />
-            </div>
-
-            {/* ── BIKES SECTION ── */}
-            {(inventoryFilter === "all" || inventoryFilter === "bikes") && (
-              <div style={{ marginBottom: "36px" }}>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "12px",
-                    marginBottom: "18px",
-                    paddingBottom: "12px",
-                    borderBottom: "2px solid rgba(99,102,241,0.3)",
-                  }}
-                >
-                  <div
-                    style={{
-                      width: "38px",
-                      height: "38px",
-                      borderRadius: "10px",
-                      backgroundColor: "rgba(99,102,241,0.15)",
-                      border: "1px solid rgba(99,102,241,0.3)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: "1.2rem",
-                    }}
-                  >
-                    🏍
-                  </div>
-                  <div>
-                    <h3
-                      style={{
-                        color: "#818CF8",
-                        fontWeight: "800",
-                        fontSize: "1.1rem",
-                        fontFamily: "Outfit, sans-serif",
-                        margin: 0,
-                      }}
-                    >
-                      Bikes / Superbikes
-                    </h3>
-                    <span style={{ color: "#64748B", fontSize: "0.78rem" }}>
-                      {filteredBikes.length} listings in fleet
-                    </span>
-                  </div>
-                </div>
-                {filteredBikes.length === 0 ? (
-                  <div
-                    style={{
-                      textAlign: "center",
-                      padding: "32px",
-                      border: "1px dashed #2D333F",
-                      borderRadius: "12px",
-                      color: "#64748B",
-                    }}
-                  >
-                    No bikes found
-                    {searchInventory ? " matching your search" : ""}.
-                  </div>
-                ) : (
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns:
-                        "repeat(auto-fill, minmax(260px, 1fr))",
-                      gap: "18px",
-                    }}
-                  >
-                    {filteredBikes.map((v) => (
-                      <VehicleCard
-                        key={v._id}
-                        v={v}
-                        onEdit={handleStartEdit}
-                        onDelete={handleDeleteVehicle}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* ── CARS SECTION ── */}
-            {(inventoryFilter === "all" || inventoryFilter === "cars") && (
-              <div>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "12px",
-                    marginBottom: "18px",
-                    paddingBottom: "12px",
-                    borderBottom: "2px solid rgba(20,184,166,0.3)",
-                  }}
-                >
-                  <div
-                    style={{
-                      width: "38px",
-                      height: "38px",
-                      borderRadius: "10px",
-                      backgroundColor: "rgba(20,184,166,0.15)",
-                      border: "1px solid rgba(20,184,166,0.3)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: "1.2rem",
-                    }}
-                  >
-                    🏎
-                  </div>
-                  <div>
-                    <h3
-                      style={{
-                        color: "#2DD4BF",
-                        fontWeight: "800",
-                        fontSize: "1.1rem",
-                        fontFamily: "Outfit, sans-serif",
-                        margin: 0,
-                      }}
-                    >
-                      Cars
-                    </h3>
-                    <span style={{ color: "#64748B", fontSize: "0.78rem" }}>
-                      {filteredCars.length} listings in fleet
-                    </span>
-                  </div>
-                </div>
-                {filteredCars.length === 0 ? (
-                  <div
-                    style={{
-                      textAlign: "center",
-                      padding: "32px",
-                      border: "1px dashed #2D333F",
-                      borderRadius: "12px",
-                      color: "#64748B",
-                    }}
-                  >
-                    No cars found
-                    {searchInventory ? " matching your search" : ""}.
-                  </div>
-                ) : (
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns:
-                        "repeat(auto-fill, minmax(260px, 1fr))",
-                      gap: "18px",
-                    }}
-                  >
-                    {filteredCars.map((v) => (
-                      <VehicleCard
-                        key={v._id}
-                        v={v}
-                        onEdit={handleStartEdit}
-                        onDelete={handleDeleteVehicle}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 4: UPI & QR CODE SETTINGS */}
-        {activeTab === "payment-settings" && (
-          <div
-            style={{
-              backgroundColor: "#181B20",
-              border: "1px solid #2D333F",
-              borderRadius: "16px",
-              padding: "28px",
-              maxWidth: "650px",
-              margin: "0 auto",
-            }}
-          >
-            <h3
-              style={{
-                color: "#FFFFFF",
-                fontWeight: "800",
-                fontSize: "1.25rem",
-                fontFamily: "Outfit, sans-serif",
-                marginBottom: "8px",
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-              }}
-            >
-              🪙 UPI & QR Payment Gateway Configuration
-            </h3>
-            <p
-              style={{
-                color: "#94A3B8",
-                fontSize: "0.85rem",
-                marginBottom: "24px",
-              }}
-            >
-              Configure your business UPI ID and upload a custom payment QR
-              code. Customers will see these details at check-out to submit real
-              payments.
-            </p>
-
-            {paymentSettingsSuccess && (
-              <div
-                style={{
-                  backgroundColor: "rgba(0,255,136,0.1)",
-                  border: "1px solid #00FF88",
-                  color: "#00FF88",
-                  padding: "12px 16px",
-                  borderRadius: "10px",
-                  marginBottom: "20px",
-                  fontSize: "0.88rem",
-                  fontWeight: "600",
-                }}
-              >
-                ✓ {paymentSettingsSuccess}
-              </div>
-            )}
-
-            {paymentSettingsError && (
-              <div
-                style={{
-                  backgroundColor: "rgba(255,46,84,0.1)",
-                  border: "1px solid #FF2E54",
-                  color: "#FF2E54",
-                  padding: "12px 16px",
-                  borderRadius: "10px",
-                  marginBottom: "20px",
-                  fontSize: "0.88rem",
-                  fontWeight: "600",
-                }}
-              >
-                ⚠️ {paymentSettingsError}
-              </div>
-            )}
-
-            <form onSubmit={handlePaymentSettingsSubmit}>
-              {/* Toggle switch */}
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  backgroundColor: "#20242B",
-                  padding: "12px 18px",
-                  borderRadius: "10px",
-                  marginBottom: "20px",
-                  border: "1px solid #2D333F",
-                }}
-              >
-                <div>
-                  <span
-                    style={{
-                      color: "#FFFFFF",
-                      fontSize: "0.9rem",
-                      fontWeight: "700",
-                      display: "block",
-                    }}
-                  >
-                    Accept UPI Payments
-                  </span>
-                  <span style={{ color: "#94A3B8", fontSize: "0.76rem" }}>
-                    Enable or disable UPI QR/ID scan option at checkout
-                  </span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={paymentSettings.upiEnabled}
-                  onChange={(e) =>
-                    setPaymentSettings((prev) => ({
-                      ...prev,
-                      upiEnabled: e.target.checked,
-                    }))
-                  }
-                  style={{
-                    width: "20px",
-                    height: "20px",
-                    accentColor: "#E08E45",
-                    cursor: "pointer",
-                  }}
-                />
-              </div>
-
-              {/* UPI ID */}
-              <div style={{ marginBottom: "18px" }}>
-                <label
-                  style={{
-                    color: "#94A3B8",
-                    fontSize: "0.78rem",
-                    fontWeight: "700",
-                    textTransform: "uppercase",
-                    display: "block",
-                    marginBottom: "6px",
-                  }}
-                >
-                  UPI ID (VPA) *
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. business@upi or merchant@okaxis"
-                  value={paymentSettings.upiId}
-                  onChange={(e) =>
-                    setPaymentSettings((prev) => ({
-                      ...prev,
-                      upiId: e.target.value,
-                    }))
-                  }
-                  style={{
-                    width: "100%",
-                    padding: "11px",
-                    borderRadius: "8px",
-                    backgroundColor: "#20242B",
-                    border: "1px solid #2D333F",
-                    color: "#FFF",
-                    fontSize: "0.9rem",
-                  }}
-                  required={paymentSettings.upiEnabled}
-                />
-              </div>
-
-              {/* Merchant Display Name */}
-              <div style={{ marginBottom: "18px" }}>
-                <label
-                  style={{
-                    color: "#94A3B8",
-                    fontSize: "0.78rem",
-                    fontWeight: "700",
-                    textTransform: "uppercase",
-                    display: "block",
-                    marginBottom: "6px",
-                  }}
-                >
-                  Merchant / Display Name
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. ApexLease Rentals Ltd."
-                  value={paymentSettings.upiName}
-                  onChange={(e) =>
-                    setPaymentSettings((prev) => ({
-                      ...prev,
-                      upiName: e.target.value,
-                    }))
-                  }
-                  style={{
-                    width: "100%",
-                    padding: "11px",
-                    borderRadius: "8px",
-                    backgroundColor: "#20242B",
-                    border: "1px solid #2D333F",
-                    color: "#FFF",
-                    fontSize: "0.9rem",
-                  }}
-                />
-              </div>
-
-              {/* Transaction Description */}
-              <div style={{ marginBottom: "18px" }}>
-                <label
-                  style={{
-                    color: "#94A3B8",
-                    fontSize: "0.78rem",
-                    fontWeight: "700",
-                    textTransform: "uppercase",
-                    display: "block",
-                    marginBottom: "6px",
-                  }}
-                >
-                  Transaction Note
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Vehicle Rental Deposit"
-                  value={paymentSettings.upiDescription}
-                  onChange={(e) =>
-                    setPaymentSettings((prev) => ({
-                      ...prev,
-                      upiDescription: e.target.value,
-                    }))
-                  }
-                  style={{
-                    width: "100%",
-                    padding: "11px",
-                    borderRadius: "8px",
-                    backgroundColor: "#20242B",
-                    border: "1px solid #2D333F",
-                    color: "#FFF",
-                    fontSize: "0.9rem",
-                  }}
-                />
-              </div>
-
-              {/* QR CODE FILE UPLOAD */}
-              <div
-                style={{
-                  backgroundColor: "#20242B",
-                  border: "1px dashed #2D333F",
-                  borderRadius: "12px",
-                  padding: "18px",
-                  marginBottom: "20px",
-                }}
-              >
-                <label
-                  style={{
-                    color: "#E08E45",
-                    fontSize: "0.85rem",
-                    fontWeight: "700",
-                    textTransform: "uppercase",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "6px",
-                    marginBottom: "10px",
-                  }}
-                >
-                  🖼 Payment QR Code Image
-                </label>
-
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr auto",
-                    gap: "14px",
-                    alignItems: "center",
-                  }}
-                >
-                  <div>
-                    <label
-                      style={{
-                        color: "#94A3B8",
-                        fontSize: "0.75rem",
-                        display: "block",
-                        marginBottom: "6px",
-                      }}
-                    >
-                      Upload QR Image from Device
-                    </label>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleQrUpload}
-                      style={{ color: "#94A3B8", fontSize: "0.82rem" }}
-                    />
-                  </div>
-
-                  {paymentQrPreview && (
-                    <div
-                      style={{
-                        position: "relative",
-                        border: "2px solid #E08E45",
-                        padding: "4px",
-                        borderRadius: "8px",
-                        backgroundColor: "#FFF",
-                      }}
-                    >
-                      <img
-                        src={paymentQrPreview}
-                        alt="QR Code Preview"
-                        style={{
-                          width: "80px",
-                          height: "80px",
-                          objectFit: "contain",
-                        }}
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Instructions */}
-              <div style={{ marginBottom: "24px" }}>
-                <label
-                  style={{
-                    color: "#94A3B8",
-                    fontSize: "0.78rem",
-                    fontWeight: "700",
-                    textTransform: "uppercase",
-                    display: "block",
-                    marginBottom: "6px",
-                  }}
-                >
-                  Payment Instructions for Customers
-                </label>
-                <textarea
-                  rows={3}
-                  value={paymentSettings.paymentInstructions}
-                  onChange={(e) =>
-                    setPaymentSettings((prev) => ({
-                      ...prev,
-                      paymentInstructions: e.target.value,
-                    }))
-                  }
-                  style={{
-                    width: "100%",
-                    padding: "11px",
-                    borderRadius: "8px",
-                    backgroundColor: "#20242B",
-                    border: "1px solid #2D333F",
-                    color: "#FFF",
-                    fontSize: "0.9rem",
-                    resize: "vertical",
-                  }}
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={paymentSettingsLoading}
-                style={{
-                  width: "100%",
-                  backgroundColor: "#E08E45",
-                  color: "#0F1115",
-                  border: "none",
-                  padding: "14px",
-                  borderRadius: "10px",
-                  fontWeight: "700",
-                  fontSize: "1rem",
-                  cursor: "pointer",
-                  fontFamily: "Outfit, sans-serif",
-                }}
-              >
-                {paymentSettingsLoading
-                  ? "Saving Settings..."
-                  : "💾 Save Gateway Configuration"}
-              </button>
-            </form>
-          </div>
-        )}
-
-        {/* EDIT VEHICLE MODAL */}
-        {editingVehicle && (
-          <div
-            style={{
-              position: "fixed",
-              inset: 0,
-              backgroundColor: "rgba(0,0,0,0.85)",
-              backdropFilter: "blur(5px)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              zIndex: 1000,
-              padding: "20px",
-            }}
-          >
-            <div
-              style={{
-                backgroundColor: "#181B20",
-                border: "1px solid #E08E45",
-                borderRadius: "16px",
-                padding: "28px",
-                maxWidth: "750px",
-                width: "100%",
-                maxHeight: "90vh",
-                overflowY: "auto",
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  marginBottom: "16px",
-                  borderBottom: "1px solid #2D333F",
-                  paddingBottom: "12px",
-                }}
-              >
-                <h3
-                  style={{
-                    color: "#FFF",
-                    fontSize: "1.2rem",
-                    fontWeight: "700",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "8px",
-                  }}
-                >
-                  <Edit color="#E08E45" size={18} /> Edit Vehicle Listing: "
-                  {editingVehicle.title}"
-                </h3>
-                <button
-                  onClick={() => setEditingVehicle(null)}
-                  style={{
-                    background: "none",
-                    border: "none",
-                    color: "#94A3B8",
-                    cursor: "pointer",
-                  }}
-                >
-                  <X size={20} />
-                </button>
-              </div>
-
-              {editSuccess && (
-                <div
-                  style={{
-                    backgroundColor: "rgba(0,255,136,0.1)",
-                    border: "1px solid #00FF88",
-                    color: "#00FF88",
-                    padding: "10px 14px",
-                    borderRadius: "8px",
-                    marginBottom: "16px",
-                    fontSize: "0.88rem",
-                  }}
-                >
-                  ✓ {editSuccess}
-                </div>
-              )}
-
-              {editError && (
-                <div
-                  style={{
-                    backgroundColor: "rgba(255,46,84,0.1)",
-                    border: "1px solid #FF2E54",
-                    color: "#FF2E54",
-                    padding: "10px 14px",
-                    borderRadius: "8px",
-                    marginBottom: "16px",
-                    fontSize: "0.88rem",
-                  }}
-                >
-                  ⚠️ {editError}
-                </div>
-              )}
-
-              <form onSubmit={handleUpdateVehicleSubmit}>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr 1fr",
-                    gap: "14px",
-                    marginBottom: "14px",
-                  }}
-                >
-                  <div>
-                    <label
-                      style={{
-                        color: "#94A3B8",
-                        fontSize: "0.75rem",
-                        fontWeight: "700",
-                        textTransform: "uppercase",
-                        display: "block",
-                        marginBottom: "4px",
-                      }}
-                    >
-                      Type
-                    </label>
-                    <select
-                      name="vehicleType"
-                      value={editFormData.vehicleType}
-                      onChange={handleEditInputChange}
-                      style={{
-                        width: "100%",
-                        padding: "9px",
-                        borderRadius: "6px",
-                        backgroundColor: "#20242B",
-                        border: "1px solid #2D333F",
-                        color: "#FFF",
-                      }}
-                    >
-                      <option value="Superbike">🏍 Bike</option>
-                      <option value="Car">🏎 Car</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label
-                      style={{
-                        color: "#94A3B8",
-                        fontSize: "0.75rem",
-                        fontWeight: "700",
-                        textTransform: "uppercase",
-                        display: "block",
-                        marginBottom: "4px",
-                      }}
-                    >
-                      Brand
-                    </label>
-                    <input
-                      type="text"
-                      name="brand"
-                      value={editFormData.brand}
-                      onChange={handleEditInputChange}
-                      style={{
-                        width: "100%",
-                        padding: "9px",
-                        borderRadius: "6px",
-                        backgroundColor: "#20242B",
-                        border: "1px solid #2D333F",
-                        color: "#FFF",
-                      }}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label
-                      style={{
-                        color: "#94A3B8",
-                        fontSize: "0.75rem",
-                        fontWeight: "700",
-                        textTransform: "uppercase",
-                        display: "block",
-                        marginBottom: "4px",
-                      }}
-                    >
-                      Category / Tag
-                    </label>
-                    <select
-                      name="category"
-                      value={editFormData.category}
-                      onChange={handleEditInputChange}
-                      style={{
-                        width: "100%",
-                        padding: "9px",
-                        borderRadius: "6px",
-                        backgroundColor: "#20242B",
-                        border: "1px solid #2D333F",
-                        color: "#FFF",
-                      }}
-                    >
-                      {(editFormData.vehicleType === "Superbike"
-                        ? BIKE_CATEGORIES
-                        : CAR_CATEGORIES
-                      ).map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "2fr 1fr",
-                    gap: "14px",
-                    marginBottom: "14px",
-                  }}
-                >
-                  <div>
-                    <label
-                      style={{
-                        color: "#94A3B8",
-                        fontSize: "0.75rem",
-                        fontWeight: "700",
-                        textTransform: "uppercase",
-                        display: "block",
-                        marginBottom: "4px",
-                      }}
-                    >
-                      Title
-                    </label>
-                    <input
-                      type="text"
-                      name="title"
-                      value={editFormData.title}
-                      onChange={handleEditInputChange}
-                      style={{
-                        width: "100%",
-                        padding: "9px",
-                        borderRadius: "6px",
-                        backgroundColor: "#20242B",
-                        border: "1px solid #2D333F",
-                        color: "#FFF",
-                      }}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label
-                      style={{
-                        color: "#94A3B8",
-                        fontSize: "0.75rem",
-                        fontWeight: "700",
-                        textTransform: "uppercase",
-                        display: "block",
-                        marginBottom: "4px",
-                      }}
-                    >
-                      Model
-                    </label>
-                    <input
-                      type="text"
-                      name="model"
-                      value={editFormData.model}
-                      onChange={handleEditInputChange}
-                      style={{
-                        width: "100%",
-                        padding: "9px",
-                        borderRadius: "6px",
-                        backgroundColor: "#20242B",
-                        border: "1px solid #2D333F",
-                        color: "#FFF",
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div style={{ marginBottom: "14px" }}>
-                  <label
-                    style={{
-                      color: "#94A3B8",
-                      fontSize: "0.75rem",
-                      fontWeight: "700",
-                      textTransform: "uppercase",
-                      display: "block",
-                      marginBottom: "4px",
-                    }}
-                  >
-                    Description
-                  </label>
-                  <textarea
-                    name="description"
-                    rows={3}
-                    value={editFormData.description}
-                    onChange={handleEditInputChange}
-                    style={{
-                      width: "100%",
-                      padding: "9px",
-                      borderRadius: "6px",
-                      backgroundColor: "#20242B",
-                      border: "1px solid #2D333F",
-                      color: "#FFF",
-                      resize: "vertical",
-                    }}
-                  />
-                </div>
-
-                {/* Edit Image Upload */}
-                <div
-                  style={{
-                    backgroundColor: "#20242B",
-                    border: "1px dashed #2D333F",
-                    borderRadius: "8px",
-                    padding: "12px",
-                    marginBottom: "14px",
-                  }}
-                >
-                  <label
-                    style={{
-                      color: "#E08E45",
-                      fontSize: "0.78rem",
-                      fontWeight: "700",
-                      textTransform: "uppercase",
-                      display: "block",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    Update Image (Upload File or Edit URL)
-                  </label>
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: "10px",
-                    }}
-                  >
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleEditImageUpload}
-                      style={{ color: "#94A3B8", fontSize: "0.8rem" }}
-                    />
-                    <input
-                      type="url"
-                      name="imageUrl"
-                      value={editFormData.imageUrl}
-                      onChange={handleEditInputChange}
-                      placeholder="Image URL..."
-                      style={{
-                        width: "100%",
-                        padding: "8px",
-                        borderRadius: "6px",
-                        backgroundColor: "#181B20",
-                        border: "1px solid #2D333F",
-                        color: "#FFF",
-                        fontSize: "0.8rem",
-                      }}
-                    />
-                  </div>
-                  {editPreviewImage && (
-                    <img
-                      src={editPreviewImage}
-                      alt="Edit preview"
-                      style={{
-                        width: "80px",
-                        height: "50px",
-                        objectFit: "cover",
-                        borderRadius: "6px",
-                        marginTop: "8px",
-                        border: "1px solid #E08E45",
-                      }}
-                    />
-                  )}
-                </div>
-
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr 1fr",
-                    gap: "14px",
-                    marginBottom: "20px",
-                  }}
-                >
-                  <div>
-                    <label
-                      style={{
-                        color: "#94A3B8",
-                        fontSize: "0.75rem",
-                        fontWeight: "700",
-                        textTransform: "uppercase",
-                        display: "block",
-                        marginBottom: "4px",
-                      }}
-                    >
-                      Daily Rate (₹)
-                    </label>
-                    <input
-                      type="number"
-                      name="dailyRate"
-                      value={editFormData.dailyRate}
-                      onChange={handleEditInputChange}
-                      style={{
-                        width: "100%",
-                        padding: "9px",
-                        borderRadius: "6px",
-                        backgroundColor: "#20242B",
-                        border: "1px solid #2D333F",
-                        color: "#FFF",
-                      }}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label
-                      style={{
-                        color: "#94A3B8",
-                        fontSize: "0.75rem",
-                        fontWeight: "700",
-                        textTransform: "uppercase",
-                        display: "block",
-                        marginBottom: "4px",
-                      }}
-                    >
-                      Surge Rate (₹)
-                    </label>
-                    <input
-                      type="number"
-                      name="weekendSurgeRate"
-                      value={editFormData.weekendSurgeRate}
-                      onChange={handleEditInputChange}
-                      style={{
-                        width: "100%",
-                        padding: "9px",
-                        borderRadius: "6px",
-                        backgroundColor: "#20242B",
-                        border: "1px solid #2D333F",
-                        color: "#FFF",
-                      }}
-                    />
-                  </div>
-                  <div>
-                    <label
-                      style={{
-                        color: "#94A3B8",
-                        fontSize: "0.75rem",
-                        fontWeight: "700",
-                        textTransform: "uppercase",
-                        display: "block",
-                        marginBottom: "4px",
-                      }}
-                    >
-                      Deposit (₹)
-                    </label>
-                    <input
-                      type="number"
-                      name="securityDeposit"
-                      value={editFormData.securityDeposit}
-                      onChange={handleEditInputChange}
-                      style={{
-                        width: "100%",
-                        padding: "9px",
-                        borderRadius: "6px",
-                        backgroundColor: "#20242B",
-                        border: "1px solid #2D333F",
-                        color: "#FFF",
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", gap: "12px" }}>
-                  <button
-                    type="submit"
-                    disabled={editSubmitting}
-                    style={{
-                      flex: 1,
-                      backgroundColor: "#E08E45",
-                      color: "#0F1115",
-                      border: "none",
-                      padding: "12px",
-                      borderRadius: "8px",
-                      fontWeight: "700",
-                      cursor: "pointer",
-                    }}
-                  >
-                    {editSubmitting
-                      ? "Saving Changes..."
-                      : "💾 Save & Publish Changes"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditingVehicle(null)}
-                    style={{
-                      backgroundColor: "transparent",
-                      border: "1px solid #2D333F",
-                      color: "#94A3B8",
-                      padding: "12px 20px",
-                      borderRadius: "8px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
+      setAction(null);
+    }catch{setIssue('Change failed. Check your connection and try again.');}
+    finally{setSaving(false);}
+  }
+  const add=()=>{navigate('Fleet');setEdit({});};
+  const failure=<div className="empty" role="alert">{error}<button onClick={refresh}>Retry</button></div>;
+  const showData=!busy&&!error;
+  const metrics=[
+    ['Pending approval',pending.length,Clock,'Bookings',statuses[0]],
+    ['Active rentals',active.length,CalendarDays,'Bookings',statuses[2]],
+    ['Fleet size',vehicles.length,Car,'Fleet','All'],
+    ['Rental income (INR)',money(revenue),IndianRupee,null,null]
+  ];
+  return <div className="worAdmin"><style>{styles}</style>
+    <header><div className="frame line">
+      <button className="logo" onClick={home} aria-label="WheelsOnRoad home"><svg viewBox="0 0 46 30" aria-hidden="true"><path d="M1 3h8l4 15L22 3h7l2 15L39 3h7L32 28h-7l-2-14-9 14H7Z" fill="#ff782f"/></svg>Wheels<span>On</span>Road</button>
+      <div className="row links"><button onClick={home}>View site <ArrowUpRight/></button><button aria-label="Sign out" onClick={()=>{logout();home();}}><LogOut/></button></div>
+    </div></header>
+    <main className="frame">
+      <div className="eyebrow">Administration</div>
+      <div className="line title"><h1>{overview?'Dashboard':fleet?'Fleet inventory':payments?'Payments':'Bookings'}</h1>
+        {!payments&&!edit&&<div className="row">
+          <button aria-label="Refresh data" title="Refresh data" disabled={busy||loadingFleet} onClick={()=>{setNow(Date.now());refresh();fetchVehicles();}}><RefreshCw/></button>
+          <button className="primary" onClick={add}><Plus/>Add vehicle</button>
+        </div>}
       </div>
-    </div>
-  );
-};
+      <nav aria-label="Admin sections">{tabs.map(([label,Icon])=><button key={label} aria-pressed={tab===label} onClick={()=>navigate(label)}><Icon/>{label}</button>)}</nav>
+      {notice&&<p className="notice" role="status"><CheckCircle/>{notice}</p>}
+      {overview&&<>
+        <section className="metrics">{metrics.map(([title,value,Icon,section,status])=>{
+          const content=<><span className="line">{title}<Icon/></span><strong>{(section==='Fleet'?loadingFleet||!vehicles.length:!showData)?'—':value}</strong>{!section&&<small>Excludes deposits & cancellations</small>}</>;
+          return section?<button className="panel" key={title} onClick={()=>navigate(section,status)}>{content}</button>:<div className="panel" key={title}>{content}</div>;
+        })}</section>
+        <section className="panel schedule" aria-label="Daily operations">
+          <div><h2>Today</h2><small>{fmt(now)} · IST</small></div>
+          {shifts.map((label,index)=>{
+            const count=rows.filter(b=>matchesStatus(b,label,today)).length;
+            return <button key={label} className={index===2&&count?'late':''} disabled={!showData} onClick={()=>navigate('Bookings',label)}><span>{label}</span><b>{showData?count:'—'}</b><ChevronRight/></button>;
+          })}
+        </section>
+        <div className="insights">
+          <section className="panel"><div className="line"><h2>Confirmed pick-ups</h2><small>Next 7 days · IST</small></div>
+            <div className="bars">{days.map(({day,count},i)=><div key={i}><b>{showData?count:'—'}</b><div className="track"><i style={{height:showData?count/peak*100+'%':0}}/></div><small>{i===0?'Today':fmt(day,{day:'numeric',month:'short'})}</small></div>)}</div>
+          </section>
+          <section className="panel mix"><div className="line"><h2>Fleet mix</h2><button onClick={()=>navigate('Fleet')}>Inventory <ArrowRight/></button></div>
+            {vehicles.length?<><div className="split"><i style={{width:bikes/vehicles.length*100+'%'}}/></div>
+            <button onClick={()=>navigate('Fleet','Superbike')}><Bike/> Bikes & scooters <b>{bikes}</b><ChevronRight/></button>
+            <button onClick={()=>navigate('Fleet','Car')}><Car/> Cars <b>{vehicles.length-bikes}</b><ChevronRight/></button></>:<p>{loadingFleet?'Loading fleet…':'No fleet data available.'}</p>}
+          </section>
+        </div>
+      </>}
+      {payments?(busy?<p role="status">Loading payment settings…</p>:error?failure:settings&&<Editor settings={settings} save={async body=>{
+        const res=await axios.put(api+'payment-settings',body,auth());
+        if(!res.data.success)throw Error();
+        setSettings(res.data.settings||body);setNotice('Payment settings saved.');window.scrollTo(0,0);
+      }}/>):edit?<Editor vehicle={edit._id?edit:null} close={()=>setEdit(null)} save={async body=>{
+        if(edit._id)await updateVehicle(edit._id,body);else await addVehicle(body);
+        setEdit(null);setNotice(edit._id?'Vehicle updated.':'Vehicle added.');window.scrollTo(0,0);
+      }}/>:<section className="panel records">
+        {overview?<div className="line"><h2>{pending.length?'Awaiting approval':'Latest bookings'}</h2><button className="link" onClick={()=>navigate('Bookings',pending.length?statuses[0]:'All')}>View all <ArrowRight/></button></div>:
+          <div className="toolbar">
+            <label className="search"><Search/><input type="search" aria-label="Search records" placeholder={fleet?'Vehicle, category or branch':'Customer, vehicle or booking ID'} value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label>
+            <select aria-label={fleet?'Vehicle type':'Filter bookings'} value={filter} onChange={e=>{setFilter(e.target.value);setPage(0);}}>
+              <option value="All">{fleet?'All vehicles':'All statuses'}</option>
+              {fleet?<><option value="Superbike">Bikes & scooters</option><option value="Car">Cars</option></>:[...statuses,...shifts].map(s=><option key={s}>{s}</option>)}
+            </select>
+            {!fleet&&<button disabled={!showData||!list.length} onClick={()=>csv(list)}><Download/> CSV</button>}
+            <small>{list.length} results</small>
+          </div>}
+        {(fleet?loadingFleet:busy)?<p className="empty" role="status">Loading…</p>:!fleet&&error?failure:!shown.length?
+          <div className="empty">{query||filter!=='All'?<>No matches<button onClick={()=>navigate(tab)}>Clear filters</button></>:fleet?<>No fleet data available.<button onClick={()=>fetchVehicles()}>Retry</button></>:'No bookings yet.'}</div>:
+          <>{shown.map(item=>{
+            const v=fleet?item:item.vehicle;
+            return <article key={item._id} className={fleet?'vehicle':'reservation'}>
+              <div className="row identity"><Photo v={v}/><div><b>{v?.title||'Vehicle unavailable'}</b><small>{fleet?v.category:identify(item)+' · '+person(item)}</small></div></div>
+              {fleet?<><div><small>Pick-up branch</small><span className="row"><MapPin/>{v.locationBranch||'—'}</span></div>
+                <div><small>Weekday / weekend</small>{money(v.dailyRate)} / {money(v.weekendSurgeRate)}</div>
+                <div className="row actions"><button onClick={()=>{setEdit(v);window.scrollTo(0,0);}}><Pencil/> Edit</button><button aria-label={'Delete '+v.title} className="danger" onClick={()=>openAction({remove:v})}><Trash2/></button></div></>:
+                <><div><small>Pick-up / return</small>{fmt(item.startDate)} → {fmt(item.endDate)}</div>
+                <div><b>{money(item.totalCost)}</b><small className={item.paymentStatus==='CONFIRMED'?'good':'muted'}>{payment[item.paymentStatus]||'Payment unknown'}</small></div>
+                <div className="line actions"><span className="pill" data-state={matchesStatus(item,shifts[2],today)?'Cancelled':item.status}>{matchesStatus(item,shifts[2],today)?'Overdue':item.status}</span>
+                  <button aria-label={'Review '+identify(item)} onClick={()=>openAction({booking:item,status:item.status})}>Review <ChevronRight/></button></div></>}
+            </article>;
+          })}{!overview&&<Pager page={current} count={list.length} setPage={n=>{setPage(n);window.scrollTo(0,0);}}/>}</>}
+      </section>}
+    </main>
+    {action&&<Modal title={action.remove?'Remove vehicle?':'Booking '+identify(action.booking)} locked={saving} close={()=>setAction(null)}>
+      {action.remove?<p>Delete <b>{action.remove.title}</b> from the fleet? This cannot be undone.</p>:<BookingReview booking={action.booking} status={action.status} change={status=>openAction({...action,status})} saving={saving}/>}
+      {issue&&<p role="alert">{issue}</p>}
+      <div className="row confirm"><button disabled={saving} onClick={()=>setAction(null)}>Cancel</button>
+        <button className={action.remove?'remove':'primary'} disabled={saving||(!action.remove&&action.status===action.booking.status)} onClick={apply}>{saving?'Saving…':action.remove?'Delete vehicle':'Save status'}</button>
+      </div>
+    </Modal>}
+  </div>;
+}
+function BookingReview({booking:b,status,change,saving}){
+  return <>
+    <div className="row identity"><Photo v={b.vehicle}/><div><b>{b.vehicle?.title||'Vehicle unavailable'}</b><small>{b.vehicle?.locationBranch}</small></div></div>
+    <p>{person(b)}<small>{b.user?.email}</small></p>
+    <p>{fmt(b.startDate)} → {fmt(b.endDate)} · {b.totalDays} {b.totalDays===1?'day':'days'}</p>
+    <dl>{[['Rental charge',money(charge(b))],['Security deposit',money(b.securityDeposit)],['Booking total',money(b.totalCost)],['Payment',payment[b.paymentStatus]||'Unknown']].map(([label,value])=><div className="line" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    <label>Booking status<select disabled={saving} value={status} onChange={e=>change(e.target.value)}>{statuses.map(s=><option key={s}>{s}</option>)}</select></label>
+    <small>Changing booking status does not confirm or refund a payment.</small>
+  </>;
+}
 
-// ─── Reusable Inventory Card ───────────────────────────────────────────────
-const VehicleCard = ({ v, onEdit, onDelete }) => (
-  <div
-    style={{
-      backgroundColor: "#20242B",
-      border: "1px solid #2D333F",
-      borderRadius: "12px",
-      overflow: "hidden",
-      display: "flex",
-      flexDirection: "column",
-    }}
-  >
-    <div style={{ position: "relative", height: "150px" }}>
-      <img
-        src={v.images?.[0]}
-        alt={v.title}
-        style={{ width: "100%", height: "100%", objectFit: "cover" }}
-        onError={(e) => {
-          e.target.src =
-            "https://images.unsplash.com/photo-1568772585407-9361f9bf3a87?q=80&w=400";
-        }}
-      />
-      <span
-        style={{
-          position: "absolute",
-          top: "8px",
-          left: "8px",
-          backgroundColor: "rgba(0,0,0,0.8)",
-          color: v.vehicleType === "Superbike" ? "#818CF8" : "#2DD4BF",
-          padding: "3px 8px",
-          borderRadius: "4px",
-          fontSize: "0.68rem",
-          fontWeight: "700",
-          letterSpacing: "0.3px",
-        }}
-      >
-        {v.vehicleType === "Superbike" ? "🏍 BIKE" : "🏎 CAR"}
-      </span>
-      <span
-        style={{
-          position: "absolute",
-          bottom: "8px",
-          right: "8px",
-          backgroundColor: "rgba(15,17,21,0.88)",
-          color: "#E08E45",
-          padding: "2px 8px",
-          borderRadius: "4px",
-          fontSize: "0.7rem",
-          fontWeight: "600",
-        }}
-      >
-        {v.category}
-      </span>
-    </div>
-    <div
-      style={{
-        padding: "14px",
-        flex: 1,
-        display: "flex",
-        flexDirection: "column",
-        justifyContent: "space-between",
-      }}
-    >
-      <div>
-        <div
-          style={{
-            fontSize: "0.7rem",
-            color: "#E08E45",
-            fontWeight: "700",
-            textTransform: "uppercase",
-            letterSpacing: "0.5px",
-          }}
-        >
-          {v.brand}
-        </div>
-        <h4
-          style={{
-            color: "#FFF",
-            fontSize: "0.98rem",
-            fontWeight: "700",
-            marginTop: "3px",
-            marginBottom: "6px",
-            fontFamily: "Outfit, sans-serif",
-          }}
-        >
-          {v.title}
-        </h4>
-        {v.description ? (
-          <p
-            style={{
-              color: "#CBD5E1",
-              fontSize: "0.78rem",
-              marginBottom: "8px",
-              display: "-webkit-box",
-              WebkitLineClamp: 2,
-              WebkitBoxOrient: "vertical",
-              overflow: "hidden",
-              lineHeight: "1.5",
-            }}
-          >
-            {v.description}
-          </p>
-        ) : (
-          <p
-            style={{
-              color: "#64748B",
-              fontSize: "0.75rem",
-              fontStyle: "italic",
-              marginBottom: "8px",
-            }}
-          >
-            No description added
-          </p>
-        )}
-      </div>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          borderTop: "1px solid #2D333F",
-          paddingTop: "10px",
-          marginTop: "8px",
-        }}
-      >
-        <div>
-          <span
-            style={{ color: "#E08E45", fontWeight: "800", fontSize: "1rem" }}
-          >
-            ₹{Number(v.dailyRate).toLocaleString("en-IN")}
-          </span>
-          <span style={{ color: "#64748B", fontSize: "0.72rem" }}>/day</span>
-        </div>
-        <div style={{ display: "flex", gap: "6px" }}>
-          <button
-            onClick={() => onEdit(v)}
-            style={{
-              backgroundColor: "rgba(224,142,69,0.12)",
-              color: "#E08E45",
-              border: "1px solid rgba(224,142,69,0.3)",
-              padding: "6px 10px",
-              borderRadius: "6px",
-              cursor: "pointer",
-              fontSize: "0.76rem",
-              fontWeight: "700",
-              display: "flex",
-              alignItems: "center",
-              gap: "4px",
-              transition: "all 0.15s",
-            }}
-          >
-            ✏️ Edit
-          </button>
-          <button
-            onClick={() => onDelete(v._id, v.title)}
-            style={{
-              backgroundColor: "rgba(255,46,84,0.1)",
-              color: "#FF2E54",
-              border: "1px solid rgba(255,46,84,0.3)",
-              padding: "6px 10px",
-              borderRadius: "6px",
-              cursor: "pointer",
-              fontSize: "0.76rem",
-              fontWeight: "700",
-              display: "flex",
-              alignItems: "center",
-              gap: "4px",
-            }}
-          >
-            🗑️ Delete
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-);
+const styles=`
+.worAdmin{--orange:#ff803e;--edge:#34363b;--soft:#b0b4be;color-scheme:dark;background:#101113;color:#fafafa;font:14px/1.48 Inter,Arial,sans-serif;min-height:100vh;padding-bottom:55px}
+.worAdmin *{box-sizing:border-box}
+.worAdmin .frame{width:min(89%,1220px);margin:auto}
+.worAdmin header{background:#0a0b0d;border-bottom:1px solid var(--edge)}
+.worAdmin header .frame{height:76px}
+.worAdmin :is(.row,.line,button,nav,.toolbar,.search,.eyebrow,.notice,.upload,.toggle){display:flex;align-items:center;gap:9px}
+.worAdmin .line{justify-content:space-between}
+.worAdmin button,.worAdmin .upload{font:inherit;font-weight:600;color:inherit;cursor:pointer;border:1px solid var(--edge);border-radius:24px;background:transparent;min-height:40px;justify-content:center;padding:0 15px;transition:background .15s,border-color .15s}
+.worAdmin svg{width:17px;height:17px;flex:none}
+.worAdmin button:hover:not(:disabled),.worAdmin .upload:hover{color:var(--orange);border-color:var(--orange)}
+.worAdmin button:disabled{opacity:.53;cursor:default}
+.worAdmin :focus-visible,.worAdmin .upload:focus-within{outline:2px solid var(--orange);outline-offset:2px}
+.worAdmin :is(header,nav,.mix) button,.worAdmin button.link{border:0;padding:0}
+.worAdmin header .links{gap:26px}
+.worAdmin .logo{font-size:23px;letter-spacing:-1.15px;font-weight:800;gap:0}
+.worAdmin .logo svg{width:43px;height:30px;margin-right:9px}
+.worAdmin :is(.logo span,.eyebrow,button.link,.mix .line button,.mix button:nth-of-type(1) svg:first-child){color:var(--orange)}
+.worAdmin .eyebrow{font-size:11px;letter-spacing:2px;font-weight:800;text-transform:uppercase;margin:34px 0 4px}
+.worAdmin .eyebrow:before{content:'';width:24px;height:2px;background:currentColor}
+.worAdmin h1{font-size:clamp(31px,4vw,50px);letter-spacing:-.05em;line-height:1.2}
+.worAdmin h2{font-size:19px;letter-spacing:-.55px}
+.worAdmin .primary,.worAdmin button.primary:hover:not(:disabled){background:var(--orange);color:#15120f;border:0;min-height:44px;padding:0 19px}
+.worAdmin button.primary:hover:not(:disabled){background:#ffa46f}
+.worAdmin button[aria-label="Refresh data"],.worAdmin .pager button,.worAdmin .danger,.worAdmin dialog button[aria-label=Close]{width:42px;height:42px;padding:0}
+.worAdmin main nav{border-bottom:1px solid var(--edge);gap:35px;margin:16px 0 24px}
+.worAdmin nav button{border-radius:0;min-height:51px;color:var(--soft);border-bottom:2px solid transparent}
+.worAdmin nav button[aria-pressed=true]{color:var(--orange);border-color:currentColor}
+.worAdmin .panel,.worAdmin dialog{background:#1b1c20;border:1px solid var(--edge);border-radius:19px;padding:21px;min-width:0;color:#fafafa}
+.worAdmin .metrics,.worAdmin .insights{display:grid;gap:16px;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:16px}
+.worAdmin .metrics .panel{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;text-align:left;font-weight:600;align-content:start;position:relative;overflow:hidden}
+.worAdmin .metrics .panel:first-child{background:linear-gradient(120deg,#36261f,#211d1c);border-color:#684331}
+.worAdmin .metrics span{width:100%;color:#d8dbe2;font-size:13px}
+.worAdmin .metrics strong{display:block;font-size:clamp(23px,2.4vw,34px);letter-spacing:-.04em;margin-top:6px;overflow-wrap:anywhere}
+.worAdmin .metrics svg{width:33px;height:33px;padding:7px;border-radius:10px;background:#ff803e19;color:#ff935d}
+.worAdmin .metrics :nth-child(2) svg{color:#87e6c6;background:#65dbb214}
+.worAdmin .metrics :nth-child(3) svg{color:#9dbfff;background:#8caff41c}
+.worAdmin small{display:block;font-size:12px;color:var(--soft);font-weight:450}
+.worAdmin .insights{grid-template-columns:1.6fr 1fr}
+.worAdmin .bars{display:grid;grid-template-columns:repeat(7,1fr);margin-top:20px;text-align:center;gap:7px}
+.worAdmin .bars b{font-size:13px}
+.worAdmin .track{height:71px;margin:5px auto 9px;width:62%;background:#292b31;display:flex;align-items:end;border-radius:7px}
+.worAdmin .track i{width:100%;border-radius:7px;background:linear-gradient(#ffaf76,#fb6d2c)}
+.worAdmin .mix button{width:100%;font-size:13px;justify-content:flex-start;min-height:42px}
+.worAdmin .mix .line button{width:auto;min-height:28px}
+.worAdmin .mix b{margin-left:auto;font-size:16px}
+.worAdmin .split{height:12px;background:#a7bcff;border-radius:8px;overflow:hidden;margin:24px 0 16px}
+.worAdmin .split i{display:block;height:100%;background:var(--orange);border-right:3px solid #1b1c20}
+.worAdmin .mix button:nth-of-type(2) svg:first-child{color:#a7bcff}
+.worAdmin .records{padding-block:12px}
+.worAdmin .records>.line,.worAdmin .toolbar{padding-block:6px 12px}
+.worAdmin .toolbar{flex-wrap:wrap}
+.worAdmin .toolbar small{margin-left:auto}
+.worAdmin :is(input,select,textarea,.search){min-width:0;max-width:100%;padding:11px 12px;font:inherit;font-weight:450;color:white;background:#111215;border:1px solid #404248;border-radius:12px}
+.worAdmin input::placeholder{color:#aaadb7}
+.worAdmin .search{width:min(390px,42%);padding:0 13px;color:var(--soft)}
+.worAdmin .search input{flex:1;border:none;padding-inline:0;outline:0}
+.worAdmin .search:focus-within{border-color:var(--orange)}
+.worAdmin article{border-top:1px solid var(--edge);display:grid;grid-template-columns:minmax(210px,1.3fr) 1fr .72fr 262px;gap:16px;align-items:center;padding:16px 0;font-size:13px;overflow-wrap:anywhere}
+.worAdmin .vehicle{grid-template-columns:1.35fr .85fr .9fr 144px}
+.worAdmin .vehicle .actions{justify-content:flex-end}
+.worAdmin article b{font-size:15px}
+.worAdmin .identity{gap:13px;min-width:0;overflow-wrap:anywhere}
+.worAdmin .thumb{display:grid;place-items:center;flex:none;width:78px;height:55px;border-radius:10px;background:#101113;overflow:hidden}
+.worAdmin .thumb img{width:100%;height:55px;object-fit:cover}
+.worAdmin .pill{display:inline-block;color:#c2c8d7;background:#ffffff0c;padding:5px 10px;border-radius:20px;font-size:12px;font-weight:650}
+.worAdmin [data-state="Pending Approval"]{color:#ffc282;background:#ff9a291a}
+.worAdmin [data-state="Active (Rented)"]{color:#90ccff;background:#499eff16}
+.worAdmin [data-state=Confirmed],.worAdmin .good,.worAdmin .notice{color:#91ebbe}
+.worAdmin [data-state=Cancelled],.worAdmin .danger,.worAdmin [role=alert]{color:#ff9694}
+.worAdmin .remove{background:#a53233}
+.worAdmin .notice,.worAdmin [role=alert]{margin:12px 0}
+.worAdmin .empty{display:grid;justify-items:center;padding:38px 6px;gap:15px}
+.worAdmin .pager{border-top:1px solid var(--edge);padding:12px 0 0!important}
+.worAdmin .editor{max-width:860px;margin:auto;padding:26px}
+.worAdmin fieldset{display:grid;grid-template-columns:1fr 1fr;gap:18px 22px;min-width:0;border:0;padding:20px 0;margin:0}
+.worAdmin :is(fieldset,dialog) label:not(.toggle,.upload){display:grid;gap:6px;font-weight:550;min-width:0;color:#d6d8df;font-size:13px}
+.worAdmin .wide{grid-column:1/-1}
+.worAdmin .toggle input{accent-color:var(--orange);width:18px;height:18px}
+.worAdmin .media{display:flex;align-items:center;gap:15px;flex-wrap:wrap}
+.worAdmin .media img{max-width:165px;max-height:120px;border-radius:10px}
+.worAdmin .media .qr{max-height:180px;background:white;padding:6px}
+.worAdmin .upload{position:relative;overflow:hidden}
+.worAdmin .upload input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.worAdmin dialog{width:min(92%,470px);max-height:90dvh;margin:auto;padding:24px;overflow-wrap:anywhere}
+.worAdmin dialog::backdrop{background:#000b;backdrop-filter:blur(5px)}
+.worAdmin dialog :is(p,.identity,dl,label){margin:18px 0}
+.worAdmin dl{padding:12px 16px;border-radius:12px;background:#111215}
+.worAdmin dl .line{padding:5px 0}
+.worAdmin dt{color:var(--soft)}
+.worAdmin .confirm{justify-content:flex-end;margin-top:24px}
+.worAdmin .schedule{display:grid;grid-template-columns:150px repeat(3,1fr);gap:12px;align-items:center;margin-bottom:16px}
+.worAdmin .schedule button{border-radius:12px;background:#141518;min-height:52px;font-size:13px}
+.worAdmin .schedule b{margin-left:auto;font-size:19px}
+.worAdmin .schedule button.late{color:#ffaba2;border-color:#783d3c;background:#321e20}
+.worAdmin .schedule svg{color:var(--soft)}
+@media(max-width:930px){
+.worAdmin .schedule{grid-template-columns:repeat(3,1fr)}
+.worAdmin .schedule>div{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
+}
+@media(max-width:660px){
+.worAdmin .schedule{grid-template-columns:1fr;gap:7px;margin-bottom:10px}
+.worAdmin .schedule button{min-height:44px}
+}
+@media(max-width:1150px){
+.worAdmin .frame{width:94%}
+.worAdmin article.reservation{grid-template-columns:1fr 1fr}
+.worAdmin .reservation .actions{justify-content:flex-start}
+}
+@media(max-width:880px){
+.worAdmin .metrics{grid-template-columns:1fr 1fr}
+.worAdmin .insights{grid-template-columns:1fr}
+.worAdmin article.vehicle{grid-template-columns:1fr 1fr}
+.worAdmin .links span{display:none}
+.worAdmin .vehicle .actions{justify-content:flex-start}
+}
+@media(max-width:660px){
+.worAdmin .frame{width:92%}
+.worAdmin .logo{font-size:18px}.worAdmin .logo svg{width:27px;margin-right:4px}
+.worAdmin header .frame{height:64px}.worAdmin header .links{gap:12px;font-size:12px}.worAdmin .links button:first-child svg{display:none}
+.worAdmin .eyebrow{margin:22px 0 8px;font-size:10px}
+.worAdmin .title{flex-wrap:wrap}.worAdmin .title button{font-size:12px;padding:0 11px;min-height:38px;gap:4px}
+.worAdmin .title .row{gap:5px}.worAdmin h1{font-size:27px}
+.worAdmin main nav{gap:0;justify-content:space-between;margin:12px 0 16px}
+.worAdmin nav button{font-size:12px;flex-direction:column;gap:5px;min-height:60px;padding-inline:4px}
+.worAdmin .panel,.worAdmin .editor{padding:14px}
+.worAdmin .metrics,.worAdmin .insights{gap:10px;margin-bottom:10px}
+.worAdmin .metrics svg{width:25px;height:25px;padding:4px}
+.worAdmin .metrics span{font-size:12px;gap:4px}
+.worAdmin .metrics small{font-size:10px}
+.worAdmin .metrics strong{margin-top:2px}
+.worAdmin h2{font-size:16px}.worAdmin .bars{gap:3px}.worAdmin .bars small{font-size:10px}.worAdmin .bars .track{height:50px}
+.worAdmin .mix .split{margin:14px 0 8px}
+.worAdmin .records>.line button,.worAdmin .toolbar button{font-size:12px}
+.worAdmin article:is(.reservation,.vehicle){grid-template-columns:1fr;gap:12px}
+.worAdmin .reservation .actions{justify-content:space-between}
+.worAdmin .vehicle .actions{justify-content:space-between}
+.worAdmin article>div:not(.identity,.actions){display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.worAdmin .search{width:100%}.worAdmin .toolbar select{flex:1;font-size:13px}.worAdmin .toolbar small{width:100%}
+.worAdmin fieldset{grid-template-columns:minmax(0,1fr);gap:13px}
+.worAdmin :is(.editor input,.editor textarea,.editor select,.search input){font-size:16px}
+.worAdmin dialog{padding:17px}
+}
+`;
