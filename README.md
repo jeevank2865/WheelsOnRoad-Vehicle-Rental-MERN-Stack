@@ -1,830 +1,141 @@
-<div align="center">
-
-# 🏍️ WheelsOnRoad 🚗
-
-### Premium Superbike & Supercar Rental Platform
-
-A full-stack **MERN vehicle rental platform** providing a modern booking experience with real-time fleet availability, dynamic pricing, secure authentication, UPI QR checkout, and a dedicated admin management console.
-
-[![Node.js](https://img.shields.io/badge/Node.js-v16+-339933?style=flat\&logo=node.js\&logoColor=white)](https://nodejs.org/)
-[![React](https://img.shields.io/badge/React.js-Frontend-61DAFB?style=flat\&logo=react\&logoColor=black)](https://react.dev/)
-[![Express](https://img.shields.io/badge/Express.js-Backend-000000?style=flat\&logo=express\&logoColor=white)](https://expressjs.com/)
-[![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47A248?style=flat\&logo=mongodb\&logoColor=white)](https://www.mongodb.com/atlas)
-[![Socket.io](https://img.shields.io/badge/Socket.io-Realtime-010101?style=flat\&logo=socket.io\&logoColor=white)](https://socket.io/)
-[![License](https://img.shields.io/badge/License-Proprietary-red?style=flat)]()
-
-</div>
-
----
-
-## 📌 Project Overview
-
-**WheelsOnRoad** is a production-style full-stack MERN platform designed for renting premium superbikes and supercars.
-
-The platform provides:
-
-* 👤 Customer rental application
-* ⚙️ Admin management console
-* 🚘 Fleet management
-* 📅 Vehicle availability checking
-* 💰 Dynamic rental pricing
-* 🔐 JWT authentication
-* 🛡️ Role-Based Access Control
-* ⚡ Socket.io real-time communication
-* 💳 UPI QR-based checkout
-* 🍃 MongoDB Atlas persistence
-
-### 🎯 Real-World Problem
-
-A major challenge in vehicle rental systems is preventing **double bookings when multiple customers attempt to reserve the same vehicle for overlapping dates**.
-
-WheelsOnRoad addresses this using:
-
-* Server-side availability validation
-* Booking collision detection
-* Atomic database checks
-* Socket.io-based real-time booking locks
-
-The backend validates availability before creating a booking, preventing conflicting reservations.
-
----
-
-## 🔗 Repository
-
-**GitHub:**
-https://github.com/jeevank2865/WheelsOnRoad-Vehicle-Rental-MERN-Stack
-
----
-
-## ✨ Key Highlights
-
-| Feature             | Description                                           |
-| ------------------- | ----------------------------------------------------- |
-| 🚘 Fleet Management | Admin can add, edit, delete and manage vehicles       |
-| 📅 Availability     | Checks vehicle availability for selected rental dates |
-| ⚡ Real-Time Locking | Socket.io used for real-time booking coordination     |
-| 💰 Dynamic Pricing  | Weekday/weekend pricing and multi-day discounts       |
-| 🔐 Authentication   | JWT-based user authentication                         |
-| 🛡️ RBAC            | Role-based customer and administrator access          |
-| 💳 UPI Checkout     | QR-based UPI payment workflow                         |
-| 📊 Admin Dashboard  | Fleet, booking, revenue and ride monitoring           |
-| 🍃 MongoDB Atlas    | Persistent storage for application data               |
-| 📁 File Uploads     | Vehicle and QR image upload support                   |
-
----
-
-## 📑 Table of Contents
-
-* [Project Overview](#-project-overview)
-* [Key Highlights](#-key-highlights)
-* [Features](#-features)
-* [System Architecture](#-System-Architecture)
-* [How It Works](#-how-it-works)
-* [Tech Stack](#️-tech-stack)
-* [Installation](#-installation)
-* [Usage](#️-usage)
-* [Project Structure](#-project-structure)
-* [Application Showcase](#-application-showcase)
-* [Security](#-security)
-* [Results](#-results)
-* [Future Enhancements](#-future-enhancements)
-* [Contributing](#-contributing)
-* [License](#-license)
-
----
-
-# ✨ Features
-
-## 👤 Customer Features
-
-### 🏎️ Premium Fleet Browsing
-
-* Browse premium superbikes and supercars
-* Search vehicles
-* Filter vehicles by category
-* View vehicle information
-* View rental prices
-
-### 📅 Vehicle Booking
-
-* Select rental dates
-* Check vehicle availability
-* Calculate rental duration
-* View price breakdown
-* Create bookings
-* Track booking status
-
-### ⚡ Real-Time Availability
-
-* Server-side availability validation
-* Booking collision detection
-* Socket.io real-time communication
-* Booking locks during the reservation process
-
-### 💰 Dynamic Pricing
-
-The system supports:
-
-* Weekday pricing
-* Weekend pricing adjustments
-* Multi-day rental discounts
-* Server-side price calculation
-
-The final rental amount is calculated by the backend instead of trusting the price submitted by the client.
-
-### 💳 UPI Checkout
-
-* UPI QR-based payment
-* Configurable UPI ID
-* Payment instructions
-* QR code display
-* Rental amount summary
-
-### 📊 User Dashboard
-
-Customers can view:
-
-* Active bookings
-* Pending bookings
-* Completed rentals
-* Booking history
-
----
-
-# ⚙️ Admin Features
-
-## 📈 Admin Dashboard
-
-Administrators can monitor:
-
-* Fleet statistics
-* Revenue
-* Active rides
-* Pending bookings
-* Booking activity
-
-## 🚘 Fleet Management
-
-Administrators can:
-
-* Add vehicles
-* Edit vehicle information
-* Delete vehicles
-* Upload vehicle images
-* Update rental prices
-* Change vehicle categories
-* Manage vehicle availability
-* View fleet inventory
-
-## 📋 Booking Management
-
-Administrators can:
-
-* View bookings
-* Approve bookings
-* Confirm bookings
-* Activate rentals
-* Cancel bookings
-
-## 💳 Payment Settings
-
-Administrators can configure:
-
-* UPI ID
-* Payment instructions
-* QR code
-
-These settings are stored in MongoDB instead of being hardcoded into the application.
-
----
-
-# 🔄 How It Works
-
-## 1. Booking Flow
-
-```text
-Customer
-   │
-   ▼
-Browse Fleet
-   │
-   ▼
-Select Vehicle
-   │
-   ▼
-Select Rental Dates
-   │
-   ▼
-Check Availability
-   │
-   ▼
-Calculate Dynamic Price
-   │
-   ▼
-Create Booking
-   │
-   ▼
-UPI Checkout
-   │
-   ▼
-Booking Confirmation
-```
-
----
-
-## 2. Booking Concurrency
-
-When a customer attempts to book a vehicle, the backend:
-
-```text
-Customer Request
-       │
-       ▼
-Backend API
-       │
-       ├── Check Existing Bookings
-       │
-       ├── Check Requested Date Range
-       │
-       ├── Check Vehicle Lock
-       │
-       ├── Calculate Final Price
-       │
-       └── Create Booking
-                │
-                ▼
-           MongoDB Atlas
-```
-
-If another customer attempts to reserve the same vehicle for overlapping dates, the backend rejects the conflicting request.
-
----
-
-## 3. Dynamic Pricing
-
-```text
-Base Rental Price
-        │
-        ▼
-Weekday / Weekend Adjustment
-        │
-        ▼
-Multi-Day Discount
-        │
-        ▼
-Final Rental Price
-```
-
-The final price is calculated server-side before the booking is created.
-
----
-
-## 4. Authentication & RBAC
-
-```text
-User Login
-    │
-    ▼
-JWT Token
-    │
-    ▼
-Authentication Middleware
-    │
-    ▼
-Role Verification
-    │
-    ├───────────────┐
-    ▼               ▼
-Customer          Admin
-Routes            Routes
-    │               │
-    ▼               ▼
-Bookings       Fleet Management
-Dashboard      Booking Management
-               Payment Settings
-```
-
-Customers cannot access protected administrator operations.
-
----
-
-# 🏗️ System Architecture
-
-```text
-                         🏍️ WHEELSONROAD
-                               │
-               ┌───────────────┴───────────────┐
-               │                               │
-               ▼                               ▼
-        👤 CUSTOMER APP                  ⚙️ ADMIN APP
-               │                               │
-        Business Page                    Admin Dashboard
-               │                               │
-        Fleet Browsing                   Fleet Management
-               │                               │
-        Vehicle Details                  Booking Management
-               │                               │
-        Date Selection                   Payment Settings
-               │                               │
-        Price Calculation                Revenue / Rides
-               │
-        UPI Checkout
-               │
-               └───────────────┬───────────────┘
-                               │
-                               ▼
-                        🚀 NODE + EXPRESS
-                               │
-               ┌───────────────┼───────────────┐
-               │               │               │
-               ▼               ▼               ▼
-             JWT          Socket.io       Pricing Engine
-           / RBAC        Real-Time        Server-Side
-                         Communication      Pricing
-               │               │               │
-               └───────────────┼───────────────┘
-                               │
-                               ▼
-                         🍃 MONGODB ATLAS
-                               │
-                ┌──────────────┼──────────────┐
-                │              │              │
-                ▼              ▼              ▼
-              Users         Vehicles       Bookings
-                                               │
-                                               ▼
-                                      Payment Settings
-```
-
----
-
-# 🛠️ Tech Stack
-
-## Frontend
-
-* React.js
-* Context API
-* Axios
-* Lucide React
-* Vanilla CSS
-* Vite
-
-## Backend
-
-* Node.js
-* Express.js
-* Socket.io
-* Multer
-
-## Database
-
-* MongoDB Atlas
-* Mongoose ODM
-
-## Authentication & Security
-
-* JSON Web Tokens
-* bcrypt
-* Role-Based Access Control
-
-## Development Tools
-
-* Git
-* GitHub
-* VS Code
-* MongoDB Compass
-
----
-
-# 📦 Installation
-
-## Prerequisites
-
-Make sure you have installed:
-
-* Node.js v16+
-* npm
-* Git
-* MongoDB Atlas account
-
----
-
-## 1. Clone the Repository
-
-```bash
-git clone https://github.com/jeevank2865/WheelsOnRoad-Vehicle-Rental-MERN-Stack.git
-
-cd WheelsOnRoad-Vehicle-Rental-MERN-Stack
-```
-
----
-
-## 2. Backend Setup
-
-```bash
-cd backend
-
-npm install
-```
-
-Create a `.env` file inside the `backend` directory:
-
-```env
-PORT=5000
-MONGO_URI=your_mongodb_connection_string
-JWT_SECRET=your_jwt_secret
-```
-
-Start the backend:
-
-```bash
-npm run dev
-```
-
-The backend will run on:
-
-```text
-http://localhost:5000
-```
-
----
-
-## 3. Frontend Setup
-
-Open a new terminal:
-
-```bash
-cd frontend
-
-npm install
-```
-
-Start the frontend:
-
-```bash
-npm start
-```
-
-The customer application will run on its configured frontend port.
-
----
-
-## 4. Admin Dashboard Setup
-
-Open another terminal:
-
-```bash
-cd admin
-
-npm install
-
-npm run dev
-```
-
-The admin dashboard will run on its configured Vite development port.
-
----
-
-## 5. Optional Database Seeding
-
-To populate the database with sample vehicles:
-
-```bash
-cd backend
-
-node seedVehicles.js
-```
-
----
-
-# ▶️ Usage
-
-## 👤 Customer Flow
-
-```text
-Landing Page
-      │
-      ▼
-Fleet Page
-      │
-      ▼
-Vehicle Details
-      │
-      ▼
-Select Rental Dates
-      │
-      ▼
-Dynamic Price Calculation
-      │
-      ▼
-Booking
-      │
-      ▼
-UPI Checkout
-      │
-      ▼
-Booking Confirmation
-```
-
-## ⚙️ Admin Flow
-
-```text
-Admin Login
-      │
-      ▼
-Admin Dashboard
-      │
-      ├── Fleet Management
-      │
-      ├── Booking Management
-      │
-      ├── Revenue Monitoring
-      │
-      ├── Active Rides
-      │
-      └── Payment Settings
-```
-
----
-
-# 📁 Project Structure
+# WheelsOnRoad — Vehicle Rental Platform
+
+A full-stack vehicle rental application for discovering and booking cars and motorcycles. It includes customer and administrator workflows, a real-time availability layer, a 300-vehicle demo catalog, and a payment simulator.
+
+## Live links
+
+- **Customer application:** https://wheelsonroad-jeevank2865.vercel.app/
+- **Backend API:** https://wheelsonroad-api.onrender.com/
+- **Source code:** https://github.com/jeevank2865/WheelsOnRoad-Vehicle-Rental-MERN-Stack
+
+> The deployed customer app is a portfolio demo. Payments in the default checkout are simulated and do not move money. Optional Razorpay support is limited to test mode when explicitly configured.
+
+## Features
+
+### Customer experience
+- Browse and search a catalog of 300 demo vehicles, with category, price, and vehicle details.
+- View vehicle specifications, image galleries, availability calendars, and date-based booking options.
+- Create an account, sign in, manage a profile, and review bookings and trip history.
+- Receive live fleet availability updates through Socket.IO.
+- See rental quotes with weekday/weekend pricing and a 10% rental discount for bookings of 7 or more days; deposit is shown separately.
+- Use the payment simulator for UPI, QR, or card demo flows, with transaction status/history and simulated partial refunds.
+
+### Administrator experience
+- Review bookings and manage fleet listings and vehicle status.
+- Manage customer records and maintenance information.
+- Configure payment display preferences, including UPI details and a QR image.
+- Review simulated payment transactions and initiate simulated refunds.
+
+### Booking and payment behavior
+- Booking requests validate date ranges and vehicle availability on the server.
+- MongoDB transactions and overlap checks protect against conflicting reservations; availability events are emitted after successful changes.
+- The built-in payment simulator is the default and never transfers funds. Admin UPI settings are display preferences and do not change simulator behavior.
+- Optional Razorpay integration is disabled unless test credentials and a separate webhook secret are configured. Do not use this portfolio setup for live payments.
+
+## Technology stack
+
+| Area | Technologies |
+| --- | --- |
+| Customer UI | React, JavaScript, HTML, CSS |
+| Admin UI | React, Vite |
+| API and real-time | Node.js, Express, Socket.IO |
+| Database and data layer | MongoDB Atlas, Mongoose |
+| Authentication | JWT, bcrypt, role-based access control |
+| Deployment | Vercel (frontend), Render (API), MongoDB Atlas |
+
+## Repository structure
 
 ```text
 WheelsOnRoad-Vehicle-Rental-MERN-Stack/
-│
-├── admin/
-│   ├── public/
-│   ├── src/
-│   ├── .eslintrc.cjs
-│   ├── vite.config.js
-│   └── package.json
-│
-├── backend/
-│   ├── src/
-│   ├── uploads/
-│   │   ├── vehicles/
-│   │   └── qr/
-│   ├── seedVehicles.js
-│   ├── server.js
-│   ├── package.json
-│   └── .env
-│
-├── frontend/
-│   ├── public/
-│   ├── src/
-│   ├── build/
-│   └── package.json
-│
-├── Images/
-│   ├── 1st.png
-│   ├── User Fleet Page.png
-│   ├── Vehicle Details Page.png
-│   ├── UPI Checkout.png
-│   ├── Fleet Management Console.png
-│   └── MongoDB Database.png
-│
-├── .gitignore
+├── admin/                 # Administrator React app (Vite)
+├── backend/               # Express API, models, routes, services and seed/catalog data
+│   ├── controllers/
+│   ├── middleware/
+│   ├── models/
+│   ├── routes/
+│   ├── services/
+│   ├── fleet.json         # Demo fleet catalog
+│   └── server.js
+├── frontend/              # Customer React app (Create React App)
+├── Images/                # Project screenshots and visual assets, if present
 └── README.md
 ```
 
-> **Recommended:** Rename screenshot files to use hyphens instead of spaces, for example `User-Fleet-Page.png`. This makes Markdown paths cleaner and easier to maintain.
+## Run locally
 
----
+### Prerequisites
 
-# 📸 Application Showcase
+- Node.js 18 or later and npm
+- A MongoDB Atlas database or local MongoDB replica set (booking transactions require transaction-capable MongoDB)
 
-## 🏢 1. Business / Landing Page
+### 1. Configure the backend
 
-The landing page introduces the WheelsOnRoad premium rental platform through a modern dark-themed interface.
+Create `backend/.env`:
 
-![Business Landing Page](./Images/1st.png)
-
----
-
-## 👤 2. User Fleet Page
-
-The user fleet page allows customers to explore the available collection of premium superbikes and supercars.
-
-Users can:
-
-* Browse vehicles
-* Search vehicles
-* Filter by category
-* View rental prices
-* Check availability
-* Open vehicle details
-
-![User Fleet Page](./Images/User%20Fleet%20Page.png)
-
----
-
-## 🏍️ 3. Vehicle Details Page
-
-The vehicle details page provides complete information about an individual rental vehicle.
-
-It includes:
-
-* Vehicle images
-* Vehicle name
-* Category
-* Specifications
-* Rental price
-* Availability
-* Rental date selection
-* Dynamic price breakdown
-* Booking action
-
-![Vehicle Details Page](./Images/Vehicle%20Details%20Page.png)
-
----
-
-## 💳 4. UPI Checkout
-
-The checkout page provides a UPI QR-based payment experience.
-
-Customers can view:
-
-* Vehicle information
-* Rental dates
-* Number of rental days
-* Base price
-* Discounts
-* Weekend adjustments
-* Final rental amount
-* UPI payment instructions
-* QR code
-
-![UPI Checkout](./Images/UPI%20Checkout.png)
-
----
-
-## ⚙️ 5. Fleet Management Console
-
-The Fleet Management Console provides administrators with centralized control over the rental inventory.
-
-Administrators can:
-
-* Add new vehicles
-* Edit vehicle information
-* Upload vehicle images
-* Update rental prices
-* Change vehicle categories
-* Manage availability
-* Remove vehicles
-* View fleet inventory
-
-![Fleet Management Console](./Images/%20Fleet%20Management%20Console.png)
-
----
-
-## 🍃 6. MongoDB Database
-
-MongoDB Atlas acts as the primary database for the application.
-
-The database stores information including:
-
-* Users
-* Vehicles
-* Bookings
-* Authentication data
-* Payment configuration
-* Administrative settings
-
-![MongoDB Database](./Images/MongoDB%20Database.png)
-
----
-
-# 🏆 Results
-
-## Customer
-
-* ✅ Premium rental landing page
-* ✅ Fleet browsing
-* ✅ Vehicle search and filtering
-* ✅ Vehicle details
-* ✅ Real-time availability
-* ✅ Dynamic pricing
-* ✅ Booking workflow
-* ✅ UPI QR checkout
-* ✅ Customer dashboard
-
-## Admin
-
-* ✅ Admin authentication
-* ✅ Fleet management
-* ✅ Vehicle CRUD operations
-* ✅ Vehicle image uploads
-* ✅ Booking management
-* ✅ Booking approval
-* ✅ Active ride monitoring
-* ✅ Revenue monitoring
-* ✅ Payment configuration
-
-## Backend
-
-* ✅ REST API architecture
-* ✅ MongoDB Atlas integration
-* ✅ JWT authentication
-* ✅ RBAC authorization
-* ✅ Password hashing
-* ✅ Server-side pricing
-* ✅ Booking collision detection
-* ✅ Socket.io communication
-* ✅ File upload handling
-
----
-
-# 🔐 Security
-
-The application follows several security practices:
-
-* `MONGO_URI` is stored in environment variables.
-* `JWT_SECRET` is stored in environment variables.
-* `.env` files are excluded using `.gitignore`.
-* Passwords are hashed using bcrypt.
-* Admin routes are protected using JWT authentication.
-* Role-based authorization protects administrative operations.
-* Rental prices are calculated server-side.
-* Booking availability is validated by the backend.
-
-### `.gitignore`
-
-```gitignore
-node_modules/
-.env
-.env.local
-dist/
-build/
-.DS_Store
-npm-debug.log*
+```env
+PORT=5000
+MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>/<database>?retryWrites=true&w=majority
+JWT_SECRET=replace-with-a-long-random-secret
 ```
 
-> **Never commit MongoDB credentials, JWT secrets, API keys, or other sensitive credentials to GitHub.**
+The server also accepts `MONGO_URI` if that is the variable already configured in your environment. Keep secrets out of Git.
 
----
+Optional Razorpay test mode only:
 
-# 🔮 Future Enhancements
+```env
+RAZORPAY_KEY_ID=rzp_test_your_key_id
+RAZORPAY_KEY_SECRET=your_test_key_secret
+RAZORPAY_WEBHOOK_SECRET=a_separate_webhook_secret
+```
 
-Potential future improvements include:
+Do not add production payment credentials to a demo deployment. Without these variables, use the built-in simulator.
 
-* 💳 Razorpay / Stripe payment integration
-* 📧 Automated email confirmations
-* 📱 SMS booking notifications
-* 📍 GPS-based vehicle tracking
-* 📅 Advanced availability calendar
-* 🤖 AI-powered vehicle recommendations
-* 📊 Advanced analytics dashboard
-* ☁️ Cloud image storage
-* 🔔 Real-time booking notifications
-
----
-
-# 🤝 Contributing
-
-Contributions are welcome.
-
-### 1. Fork the repository
-
-### 2. Create a feature branch
+### 2. Install dependencies
 
 ```bash
-git checkout -b feature/your-feature
+cd backend && npm install
+cd ../frontend && npm install
+cd ../admin && npm install
 ```
 
-### 3. Make your changes
+### 3. Start the services
 
-### 4. Commit your changes
+Run each command in a separate terminal from the repository root:
 
 ```bash
-git add .
-
-git commit -m "Add your feature"
+cd backend && node server.js
 ```
-
-### 5. Push your branch
 
 ```bash
-git push origin feature/your-feature
+cd frontend && npm start
 ```
 
-### 6. Create a Pull Request
+```bash
+cd admin && npm run dev
+```
 
-Submit a Pull Request for review.
+The backend defaults to port `5000`; the customer app uses the Create React App development server (usually port `3000`), and Vite usually serves the admin app at `5173`. Configure the frontend API base URL using the environment variable supported by its API client. If the backend CORS allowlist does not include the admin origin, add `http://localhost:5173` to that allowlist before using the local admin app.
 
----
+## API overview
 
-# 📄 License
+The Express API is organized around authentication, vehicles, bookings, payment, and administrator operations. Routes validate inputs and use JWT-protected middleware for account-specific and administrator-only actions. The exact route definitions in `backend/routes/` are the source of truth.
 
-This project is **proprietary** and built specifically for the WheelsOnRoad premium mobility platform.
+## Build and checks
 
-**All rights reserved.**
+```bash
+cd frontend && npm run build
+cd ../admin && npm run build
+```
 
----
+The customer app's test script is `npm test` (Create React App interactive test runner). Run checks from each package directory.
 
-<div align="center">
+## Configuration and security notes
 
-### 🏍️ WheelsOnRoad
+- Never commit `.env` files, database credentials, JWT secrets, or payment secrets.
+- Use a dedicated database and restricted network access for deployments.
+- This project is a demo portfolio application; simulated checkout and refunds are not real financial operations.
+- Confirm deployment variables and the MongoDB network allowlist in their respective hosting dashboards.
 
-**Built with ⚙️ MERN and a focus on real-world rental management challenges.**
+## Author
 
-</div>
+**Jeevan K** — [GitHub](https://github.com/jeevank2865) · [LinkedIn](https://www.linkedin.com/in/jeevan-k2865/)
