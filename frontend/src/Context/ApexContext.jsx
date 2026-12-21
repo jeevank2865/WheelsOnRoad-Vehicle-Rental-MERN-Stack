@@ -54,7 +54,8 @@ export const ApexProvider = ({ children }) => {
 
   useEffect(() => {
     fetchVehicles();
-    const token = localStorage.getItem('apexlease_token');
+    let token;
+    try { token = localStorage.getItem('apexlease_token'); } catch {}
     if (token) {
       axios
         .get(`${API_URL}/auth/profile`, {
@@ -64,8 +65,8 @@ export const ApexProvider = ({ children }) => {
           setUser(res.data);
           fetchMyBookings(token);
         })
-        .catch(() => {
-          localStorage.removeItem('apexlease_token');
+        .catch(error => {
+          if (error.response?.status === 401) localStorage.removeItem('apexlease_token');
         });
     }
   }, []);
@@ -76,7 +77,16 @@ export const ApexProvider = ({ children }) => {
       const params = new URLSearchParams(
         Object.fromEntries(Object.entries(filters).filter(([_, v]) => v))
       ).toString();
-      const res = await axios.get(`${API_URL}/vehicles${params ? '?' + params : ''}`);
+      const initial = window.worInitialFleet;
+      delete window.worInitialFleet;
+      if (!params && initial && Date.now()-initial.at < 45000) {
+        const rows = await initial.request;
+        if (rows?.length) {
+          setVehicles(rows);
+          return;
+        }
+      }
+      const res = await axios.get(`${API_URL}/vehicles${params ? '?' + params : ''}`, {timeout: 30000});
       setVehicles(res.data);
     } catch (err) {
       console.error('Failed to fetch vehicles:', err.message);
